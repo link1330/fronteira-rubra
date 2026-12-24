@@ -191,7 +191,7 @@ var G = window.G || (window.G = {});
       var rows = [];
       r[0].forEach(function (d) { rows.push(Object.assign({ uid: d.id }, d.data())); });
       rows.sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
-      $('admCount').textContent = rows.length + ' jogadores · ' + rows.filter(isOn).length + ' online agora';
+      $('admCount').textContent = rows.length + (rows.length === 1 ? ' jogador' : ' jogadores') + ' · ' + rows.filter(isOn).length + ' online agora';
       box.innerHTML = '';
       rows.forEach(function (p) {
         var el = document.createElement('div'); el.className = 'fr';
