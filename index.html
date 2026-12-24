@@ -95,6 +95,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:600px){#hObj{display:none}#top{gap:5px}.chip{padding:3px 7px;font-size:13px}#mini{width:104px;height:104px}#toasts{top:calc(max(6px,env(safe-area-inset-top)) + 156px)}}
 @media (max-height:460px){#mini{width:96px;height:96px}.ub{width:64px;height:54px}.ub canvas{width:30px;height:30px}.cb{height:40px}.chip{padding:2px 8px;font-size:13px}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}.big{transition:none}}
+#netWait{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);pointer-events:auto}
+#netWait[hidden]{display:none}
+.nwbox{background:#140c0a;border:1px solid #6a3020;border-radius:14px;padding:22px 24px;max-width:340px;text-align:center;color:#f3e1d6}
+.nwbox p{margin:12px 0 16px;line-height:1.4}
+.spin{width:34px;height:34px;margin:0 auto;border:3px solid #6a3020;border-top-color:#ff8a4a;border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -218,6 +224,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   </div>
 </div>
 
+<div id="netWait" hidden><div class="nwbox"><div class="spin"></div><p id="netWaitT"></p><button class="ghost" id="netWaitQuit">Sair da partida</button></div></div>
 <div id="end" class="panel">
   <div class="card">
     <h2 id="endT">Vitória</h2>

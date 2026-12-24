@@ -17,49 +17,107 @@ G.Net = {
 
   link: function (code) { return location.origin + location.pathname + '#sala-' + code; },
 
-  // h: { status(text), open(), msg(obj), close(reason) }
+  // h: { status(text), open(again), msg(obj), drop(), close(reason) }
+  // A partida não termina quando a conexão cai: o anfitrião pausa e espera, o convidado tenta voltar sozinho.
   host: function (h) {
-    var self = this; self.role = 'host'; self.code = self.newCode(); self.h = h;
+    var self = this; self.role = 'host'; self.code = self.code || self.newCode(); self.h = h; self.everOpen = false;
     self.peer = new Peer(self.PREFIX + self.code, { config: self.ICE, debug: 0 });
     self.peer.on('open', function () { h.status('waiting'); });
     self.peer.on('connection', function (c) {
-      if (self.conn && self.conn.open) { c.on('open', function () { c.send({ k: 'full' }); setTimeout(function () { c.close(); }, 300); }); return; }
+      if (self.conn) { var old = self.conn; self.conn = null; try { old.close(); } catch (e) { } }
       self.bind(c);
     });
     self.peer.on('error', function (err) {
-      if (err.type === 'unavailable-id') { self.peer.destroy(); self.host(h); return; }
-      h.close(G.Net.errText(err));
+      if (err.type === 'unavailable-id' && !self.everOpen) { self.peer.destroy(); self.code = self.newCode(); self.host(h); return; }
+      if (err.type === 'unavailable-id' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'disconnected') { self.retryPeer(); return; }
+      if (!self.everOpen) h.close(G.Net.errText(err));
     });
-    self.peer.on('disconnected', function () { if (self.peer && !self.peer.destroyed) self.peer.reconnect(); });
+    self.peer.on('disconnected', function () { self.retryPeer(); });
+    self.startBeat();
+  },
+
+  // o servidor de salas caiu (comum no celular): tenta registrar a sala de novo sem perder a partida
+  retryPeer: function () {
+    var self = this; if (!self.peer || self.peer.destroyed || self._rp) return;
+    self._rp = setTimeout(function () { self._rp = null; if (self.peer && !self.peer.destroyed && self.peer.disconnected) try { self.peer.reconnect(); } catch (e) { } }, 2000);
   },
 
   join: function (code, h) {
-    var self = this; self.role = 'guest'; self.code = code; self.h = h;
+    var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0;
+    try { sessionStorage.setItem('fr-room', code); } catch (e) { }
     self.peer = new Peer({ config: self.ICE, debug: 0 });
-    self.peer.on('open', function () {
-      h.status('connecting');
-      var c = self.peer.connect(self.PREFIX + code, { reliable: true, serialization: 'json' });
-      self.bind(c);
-      setTimeout(function () { if (!self.conn || !self.conn.open) h.close('Não foi possível conectar ao anfitrião. Confira se ele ainda está com a partida aberta.'); }, 20000);
+    self.peer.on('open', function () { h.status('connecting'); self.dial(); });
+    self.peer.on('disconnected', function () { self.retryPeer(); });
+    self.peer.on('error', function (err) {
+      if (err.type === 'peer-unavailable' && self.everOpen) { self.redial(); return; } // anfitrião sumiu por um instante
+      if (!self.everOpen) { h.close(G.Net.errText(err)); return; }
+      self.retryPeer(); self.redial();
     });
-    self.peer.on('error', function (err) { h.close(G.Net.errText(err)); });
+    self.startBeat();
+  },
+
+  dial: function () {
+    var self = this; if (!self.peer || self.peer.destroyed || self.peer.disconnected) { self.redial(); return; }
+    var c = self.peer.connect(self.PREFIX + self.code, { reliable: true, serialization: 'json' });
+    self.bind(c);
+    var mine = c;
+    setTimeout(function () {
+      if (self.conn !== mine || mine.open) return;
+      try { mine.close(); } catch (e) { }
+      if (!self.everOpen) self.h.close('Não foi possível conectar ao anfitrião. Confira se ele ainda está com a partida aberta.');
+      else self.redial();
+    }, 15000);
+  },
+
+  redial: function () {
+    var self = this; if (self.role !== 'guest' || self._rd) return;
+    if (!self.giveUp) self.giveUp = Date.now() + 180000;
+    if (Date.now() > self.giveUp) { self.h.close('Não deu para reconectar com o anfitrião.'); return; }
+    self._rd = setTimeout(function () { self._rd = null; if (self.role === 'guest' && !(self.conn && self.conn.open)) self.dial(); }, 3000);
   },
 
   bind: function (c) {
     var self = this;
     self.conn = c;
-    c.on('open', function () { self.h.open(); });
-    c.on('data', function (d) { self.h.msg(d); });
-    c.on('close', function () { self.h.close('A conexão com o outro jogador caiu.'); });
-    c.on('error', function () { self.h.close('Erro na conexão com o outro jogador.'); });
+    c.on('open', function () {
+      if (self.conn !== c) return;
+      var again = self.everOpen; self.everOpen = true; self.giveUp = 0; self.lastRx = Date.now();
+      self.h.open(again);
+    });
+    c.on('data', function (d) { if (self.conn !== c) return; self.lastRx = Date.now(); if (d && d.k === 'hb') return; self.h.msg(d); });
+    c.on('close', function () { self.lost(c); });
+    c.on('error', function () { self.lost(c); });
+  },
+
+  lost: function (c) {
+    var self = this; if (self.conn !== c) return;
+    self.conn = null; try { c.close(); } catch (e) { }
+    if (!self.everOpen) { if (self.role === 'guest') self.h.close('A conexão com o anfitrião falhou.'); return; }
+    if (self.h.drop) self.h.drop();
+    if (self.role === 'guest') self.redial();
+  },
+
+  alive: function () { return this.lastRx && Date.now() - this.lastRx < 10000; },
+
+  // batimento: os dois lados mandam um sinal a cada 2 s; 12 s sem nada = conexão morta
+  startBeat: function () {
+    var self = this; clearInterval(self._hb);
+    self._hb = setInterval(function () {
+      var c = self.conn; if (!c || !c.open) return;
+      try { c.send({ k: 'hb' }); } catch (e) { }
+      if (self.lastRx && Date.now() - self.lastRx > 12000) self.lost(c);
+    }, 2000);
   },
 
   send: function (obj) { if (this.conn && this.conn.open) try { this.conn.send(obj); } catch (e) { } },
 
   stop: function () {
-    try { if (this.conn) this.conn.close(); } catch (e) { }
+    clearInterval(this._hb); clearTimeout(this._rd); clearTimeout(this._rp); this._rd = this._rp = null;
+    var c = this.conn; this.conn = null;
+    try { if (c) c.close(); } catch (e) { }
     try { if (this.peer) this.peer.destroy(); } catch (e) { }
-    this.conn = this.peer = null; this.role = null;
+    this.peer = null; this.role = null; this.code = null; this.lastRx = 0;
+    try { sessionStorage.removeItem('fr-room'); } catch (e) { }
   },
 
   errText: function (err) {

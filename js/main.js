@@ -89,10 +89,15 @@
           $('onWa').href = 'https://wa.me/?text=' + encodeURIComponent('Bora jogar Fronteira Rubra? Abre este link: ' + link);
           onStatus('Aguardando seu amigo abrir o link… Deixe esta tela aberta.');
         },
-        open: function () {
+        open: function (again) {
+          if (A.mode === 'host' && A.S && A.netInit) { // o amigo voltou: manda tudo de novo e continua
+            G.Net.send(A.netInit); G.Net.send(G.packState(A.S, 1, true)); A.S.netMsgIdx = A.S.msgs.length;
+            netWait(''); toast('Seu amigo voltou!'); last = performance.now(); return;
+          }
           var seed = (Math.random() * 1e9) | 0, facs = [oFac, oFac === 'aurora' ? 'nyx' : 'aurora'];
           var bio = G.BIOME_KEYS[seed % G.BIOME_KEYS.length];
-          G.Net.send({ k: 'init', seed: seed, factions: facs, biome: bio });
+          A.netInit = { k: 'init', seed: seed, factions: facs, biome: bio };
+          G.Net.send(A.netInit);
           panel('pOnline', 0);
           startGame({ mode: 'host', seed: seed, factions: facs, me: 0, biome: bio });
         },
@@ -106,6 +111,7 @@
             G.issue(A.S, 1, ok);
           }
         },
+        drop: function () { if (A.mode === 'host' && !A.ended) netWait('Seu amigo desconectou. A partida está pausada esperando ele voltar…', 180); },
         close: lost
       });
     });
@@ -120,9 +126,31 @@
     } else onStatus(reason);
     G.Net.stop();
   }
+  // aviso por cima do jogo enquanto a conexão volta
+  var nwTimer = null;
+  function netWait(t, secs) {
+    var el = $('netWait'); clearInterval(nwTimer); A.netWait = !!t;
+    if (!t) { el.hidden = true; return; }
+    el.hidden = false; $('netWaitT').textContent = t;
+    if (secs) {
+      var end = Date.now() + secs * 1000;
+      nwTimer = setInterval(function () {
+        var left = Math.ceil((end - Date.now()) / 1000);
+        if (!A.netWait) return clearInterval(nwTimer);
+        if (left <= 0) { clearInterval(nwTimer); netWait(''); lost('Seu amigo não voltou a tempo.'); return; }
+        $('netWaitT').textContent = t + ' (' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2) + ')';
+      }, 1000);
+    }
+  }
+  $('netWaitQuit').onclick = function () { netWait(''); quitToMenu(); };
+  addEventListener('beforeunload', function (e) { if ((A.mode === 'host' || A.mode === 'guest') && A.S && !A.ended) { e.preventDefault(); e.returnValue = ''; } });
+
   function tryJoinFromHash() {
     var m = /^#sala-([a-z0-9]{4,12})$/.exec(location.hash);
-    if (!m) return;
+    if (!m) { // recarregou a página no meio de uma partida online como convidado: volta para a mesma sala
+      var r = null; try { r = sessionStorage.getItem('fr-room'); } catch (e) { }
+      if (!r || A.S) return; m = [0, r];
+    }
     panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = true;
     onStatus('Entrando na sala do seu amigo…');
     whenPeer(function (ok) {
@@ -133,9 +161,13 @@
         msg: function (d) {
           if (!d) return;
           if (d.k === 'full') return lost('Essa sala já está cheia.');
-          if (d.k === 'init') { panel('pOnline', 0); history.replaceState(null, '', location.pathname + location.search); startGame({ mode: 'guest', init: d, me: 1 }); return; }
-          if (d.k === 's' && A.mode === 'guest' && A.S) G.applyState(A.S, d, 1);
+          if (d.k === 'init') {
+            if (A.mode === 'guest' && A.S && A.cfg.init.seed === d.seed) { netWait(''); toast('Conexão restabelecida!'); return; }
+            panel('pOnline', 0); history.replaceState(null, '', location.pathname + location.search); startGame({ mode: 'guest', init: d, me: 1 }); return;
+          }
+          if (d.k === 's' && A.mode === 'guest' && A.S) { A.lastSnap = performance.now(); G.applyState(A.S, d, 1); }
         },
+        drop: function () { if (A.mode === 'guest' && !A.ended) netWait('A conexão caiu. Reconectando…'); },
         close: lost
       });
     });
@@ -159,7 +191,8 @@
   }
   function alertBox(t) { panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = true; onStatus(t); }
   function startGameNow(cfg) {
-    A.cfg = cfg; A.mode = cfg.mode; A.me = cfg.me; A.ended = false; A.paused = false; A.msgIdx = 0;
+    A.cfg = cfg; A.mode = cfg.mode; A.me = cfg.me; A.ended = false; A.paused = false; A.msgIdx = 0; A.lastSnap = 0; A.awayShown = false; netWait('');
+    if (cfg.mode !== 'host') A.netInit = null;
     A.ui = { sel: {}, pings: [], box: null, pending: null, boxMode: false, groups: {}, tab: 'u', ghost: null };
     if (cfg.mode === 'guest') {
       A.S = G.newMirror(cfg.init);
@@ -185,7 +218,7 @@
 
   function quitToMenu() {
     if (A.mode === 'host' || A.mode === 'guest') G.Net.stop();
-    A.mode = null; A.S = null; G.Snd.ambient(false); if (window.speechSynthesis) speechSynthesis.cancel();
+    netWait(''); A.netInit = null; A.mode = null; A.S = null; G.Snd.ambient(false); if (window.speechSynthesis) speechSynthesis.cancel();
     ['pPause', 'end'].forEach(function (p) { panel(p, 0); });
     $('game').classList.remove('on'); $('menu').classList.add('on');
     requestAnimationFrame(drawBg);
@@ -541,8 +574,12 @@
     if (!A.S || !$('game').classList.contains('on')) return;
     var dt = Math.min(0.1, (now - last) / 1000); last = now;
     var S = A.S;
-    if (A.mode === 'guest') { G.lerpMirror(S); G.ageFx(S, dt); }
-    else if (!A.paused) {
+    if (A.mode === 'guest') {
+      G.lerpMirror(S); G.ageFx(S, dt);
+      if (!A.netWait && !A.ended && A.lastSnap && now - A.lastSnap > 3000) { $('netWait').hidden = false; $('netWaitT').textContent = 'O anfitrião saiu da tela do jogo. A partida continua quando ele voltar…'; A.awayShown = true; }
+      else if (A.awayShown && now - A.lastSnap < 1000) { A.awayShown = false; if (!A.netWait) $('netWait').hidden = true; }
+    }
+    else if (!A.paused && !A.netWait) {
       acc += dt;
       var steps = 0;
       while (acc >= G.TICK && steps++ < 5) {
