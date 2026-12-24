@@ -128,7 +128,7 @@ var G = window.G || (window.G = {});
   function redeem() {
     var pc = pendingCode; pendingCode = null; try { sessionStorage.removeItem('fr-code'); } catch (e) { }
     return db.collection('allowed').doc(So.user.uid).set({ code: pc.code, by: pc.by, t: now(), name: So.prof.name }).then(function () {
-      toast('Convite aceito! Bem-vindo ao Fronteira Rubra.');
+      toast('Convite aceito! Bem-vindo ao Fronteira Raso da Catarina.');
       granted(pc.by);
     }, function () { setAccess(false, 'badcode'); });
   }
@@ -272,7 +272,7 @@ var G = window.G || (window.G = {});
   function codeLink(c) { return location.origin + location.pathname + '#convite-' + c + '.' + So.user.uid; }
   function showCode(c) {
     $('admCodeBox').hidden = false; $('admCode').value = codeLink(c);
-    $('admCodeWa').href = 'https://wa.me/?text=' + encodeURIComponent('Te convidei para o Fronteira Rubra! Abra este link e entre com sua conta Google: ' + codeLink(c));
+    $('admCodeWa').href = 'https://wa.me/?text=' + encodeURIComponent('Te convidei para o Fronteira Raso da Catarina! Abra este link e entre com sua conta Google: ' + codeLink(c));
   }
   $('admNewCode').onclick = function () {
     var c = newCode();
@@ -426,7 +426,7 @@ var G = window.G || (window.G = {});
   function openFriends() {
     if (!So.user) return So.login();
     $('frLink').value = inviteLink();
-    $('frWa').href = 'https://wa.me/?text=' + encodeURIComponent('Me adiciona no Fronteira Rubra pra gente jogar: ' + inviteLink());
+    $('frWa').href = 'https://wa.me/?text=' + encodeURIComponent('Me adiciona no Fronteira Raso da Catarina pra gente jogar: ' + inviteLink());
     paintFriends(); panel('pFriends', 1);
   }
   var cbYes = null, cbNo = null;

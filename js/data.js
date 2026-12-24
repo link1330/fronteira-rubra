@@ -1,4 +1,4 @@
-// Fronteira Rubra — dados do jogo (facções, unidades, regras). Jogo original.
+// Fronteira Raso da Catarina — dados do jogo (facções, unidades, regras). Jogo original.
 var G = window.G || (window.G = {});
 
 G.TILE = 32;

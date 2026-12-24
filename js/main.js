@@ -148,7 +148,7 @@
   function showRoom() {
     var link = G.Net.link(G.Net.code);
     $('onLink').value = link; $('onStep1').hidden = true; $('onStep2').hidden = false;
-    $('onWa').href = 'https://wa.me/?text=' + encodeURIComponent('Bora jogar Fronteira Rubra? Entra na minha sala: ' + link);
+    $('onWa').href = 'https://wa.me/?text=' + encodeURIComponent('Bora jogar Fronteira Raso da Catarina? Entra na minha sala: ' + link);
     onStatus('Mande o link para até 3 amigos. Quem abrir entra direto na sala. Deixe esta tela aberta.');
     syncLobby();
   }
@@ -824,15 +824,15 @@
   var mobile = isTouch || /android|iphone|ipad|mobile/i.test(navigator.userAgent);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
   addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredInstall = e; if (!standalone) $('installBtn').hidden = false; });
-  addEventListener('appinstalled', function () { $('installBtn').hidden = true; deferredInstall = null; toast('App instalado! Agora é só abrir pelo ícone Fronteira Rubra.'); });
+  addEventListener('appinstalled', function () { $('installBtn').hidden = true; deferredInstall = null; toast('App instalado! Agora é só abrir pelo ícone Fronteira Raso da Catarina.'); });
   if (!standalone && mobile) $('installBtn').hidden = false; // no iPhone (e em navegadores sem o aviso) mostra o passo a passo
   $('installBtn').onclick = function () {
     G.Snd.init(); G.Snd.play('click');
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.then(function (r) { if (r.outcome === 'accepted') $('installBtn').hidden = true; deferredInstall = null; }); return; }
     var st = $('instSteps');
-    if (ios) st.innerHTML = '<p>No iPhone ou iPad, pelo <b>Safari</b>:</p><ol><li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>. O ícone do Fronteira Rubra aparece na tela.</li></ol>';
+    if (ios) st.innerHTML = '<p>No iPhone ou iPad, pelo <b>Safari</b>:</p><ol><li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>. O ícone do Fronteira Raso da Catarina aparece na tela.</li></ol>';
     else if (/WhatsApp|Instagram|FBAN|FBAV/i.test(navigator.userAgent)) st.innerHTML = '<p>Abra primeiro no navegador: toque nos <b>⋮</b> e escolha <b>Abrir no Chrome</b>. Depois toque em <b>Instalar como app</b> de novo.</p>';
-    else st.innerHTML = '<p>No Android, pelo <b>Chrome</b>:</p><ol><li>Toque nos <b>⋮</b> (canto de cima).</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme. O ícone do Fronteira Rubra aparece na tela.</li></ol>';
+    else st.innerHTML = '<p>No Android, pelo <b>Chrome</b>:</p><ol><li>Toque nos <b>⋮</b> (canto de cima).</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme. O ícone do Fronteira Raso da Catarina aparece na tela.</li></ol>';
     panel('pInstall', 1);
   };
 

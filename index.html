@@ -6,16 +6,16 @@
 <meta name="theme-color" content="#120806">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Fronteira Rubra</title>
+<title>Fronteira Raso da Catarina</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1a0806">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Fronteira Rubra">
+<meta name="apple-mobile-web-app-title" content="Fronteira Raso da Catarina">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="claude:search" content="Fronteira Rubra é um jogo de estratégia em tempo real no navegador: humanos do Consórcio Aurora contra o Enxame Nyx num planeta vermelho. O jogador coleta éter de fendas, produz unidades, usa artilharia com batedores e enfrenta ciclos de dia e noite. Tem campanha, partida contra o computador e partida online com um amigo por link, com controles de toque e mouse.">
+<meta name="claude:search" content="Fronteira Raso da Catarina é um jogo de estratégia em tempo real no navegador: humanos do Consórcio Aurora contra o Enxame Nyx num planeta vermelho. O jogador coleta éter de fendas, produz unidades, usa artilharia com batedores e enfrenta ciclos de dia e noite. Tem campanha, partida contra o computador e partida online com um amigo por link, com controles de toque e mouse.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -31,7 +31,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* ---------- menu ---------- */
 #menu{flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
 #bgc{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
-.title{font-size:clamp(40px,9vw,76px);line-height:1.02;font-weight:700;margin:0;text-align:center;letter-spacing:.01em;text-shadow:0 4px 30px rgba(255,90,30,.5)}
+.title{font-size:clamp(32px,7.4vw,66px);line-height:1.02;font-weight:700;margin:0;text-align:center;letter-spacing:.01em;text-shadow:0 4px 30px rgba(255,90,30,.5)}
 .sub{color:var(--mut);text-align:center;margin:8px 0 26px;max-width:520px}
 .menu-btns{display:grid;gap:10px;width:min(360px,100%)}
 .big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 18px;min-height:56px;border:1px solid var(--line);background:var(--glass);border-radius:14px;text-align:left;transition:transform .12s,border-color .12s}
@@ -163,6 +163,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* ---------- menu moderno ---------- */
 .tag{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(255,179,71,.35);border-radius:999px;padding:4px 12px;margin-bottom:12px;background:rgba(20,12,8,.6)}
 .title{background:linear-gradient(180deg,#fff4e6 10%,#ffb36a 55%,#e0542a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 30px rgba(255,90,30,.45));text-transform:uppercase;letter-spacing:.03em}
+.title .t1{display:block;font-size:.56em;letter-spacing:.32em;margin-bottom:.06em}
 .menu-btns{width:min(420px,100%);gap:10px}
 .big{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:12px 16px 12px 12px;background:var(--pan);border:1px solid var(--edge);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 8px 28px rgba(0,0,0,.35)}
 .big .bi{grid-row:1/3;width:44px;height:44px;border-radius:11px;display:grid;place-items:center;background:rgba(255,179,71,.12);color:var(--amber)}
@@ -238,7 +239,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <section id="menu" class="screen on">
   <button id="acctBtn" class="acct" hidden><span id="acctPic"></span><span id="acctName">Entrar com Google</span></button>
   <div class="tag">Estratégia em tempo real</div>
-  <h1 class="title">Fronteira Rubra</h1>
+  <h1 class="title"><span class="t1">Fronteira</span> Raso da Catarina</h1>
   <p class="sub">Humanos e alienígenas disputam as fendas de éter de um planeta vermelho. Construa, expanda e domine — de dia ou de noite.</p>
   <div id="gate" class="gate" hidden>
     <span class="gi" data-ico="lock"></span>

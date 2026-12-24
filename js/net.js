@@ -153,7 +153,11 @@ G.Net = {
     if (this.role === 'host') { for (var g in this.conns) this.sendTo(g, obj); return; }
     if (this.conn && this.conn.open) try { this.conn.send(obj); } catch (e) { }
   },
-  sendTo: function (gid, obj) { var r = this.conns && this.conns[gid]; if (r && r.c.open) try { r.c.send(obj); } catch (e) { } },
+  sendTo: function (gid, obj) {
+    var r = this.conns && this.conns[gid]; if (!r || !r.c.open) return;
+    var dc = r.c.dataChannel; if (dc && dc.bufferedAmount > 1e6 && obj.k === 's' && !obj.v) return; // rede lenta: pula um quadro em vez de entupir o canal
+    try { r.c.send(obj); } catch (e) { }
+  },
   online: function (gid) { var r = this.conns && this.conns[gid]; return !!(r && r.c.open); },
   kick: function (gid, why) {
     var r = this.conns && this.conns[gid]; if (!r) return;
@@ -189,7 +193,17 @@ G.packState = function (S, forP, full) {
     var x = S.ents[i]; if (x.hp <= 0) continue;
     e.push([x.id, G.TYPE_KEYS.indexOf(x.t), x.o, Math.round(x.x), Math.round(x.y), Math.ceil(x.hp), Math.round(x.ang * 100), x.hit > 0 ? 1 : 0, Math.round((x.bp === undefined ? 1 : x.bp) * 100), x.lv || 1, Math.round((x.upg || 0) * 100)]);
   }
-  var fx = S.newFx.map(function (f) { var o = {}; for (var k in f) if (k !== 'age') o[k] = typeof f[k] === 'number' ? Math.round(f[k] * 100) / 100 : f[k]; return o; });
+  // só dados simples: o desenho do anfitrião pendura objetos 3D nos efeitos (_o), que não podem ir pela rede
+  // (antes isso quebrava o pacote e derrubava a conexão sempre que as tropas dos dois se enfrentavam)
+  var fx = S.newFx.map(function (f) {
+    var o = {};
+    for (var k in f) {
+      if (k === 'age' || k.charAt(0) === '_') continue;
+      var v = f[k], ty = typeof v;
+      if (ty === 'number') o[k] = Math.round(v * 100) / 100; else if (ty === 'string' || ty === 'boolean') o[k] = v;
+    }
+    return o;
+  });
   if (!S.netMsgIdx) S.netMsgIdx = {};
   var msgs = S.msgs.slice(S.netMsgIdx[forP] || 0).filter(function (m) { return m.p === forP || m.p === -1; }).map(function (m) { return m.text; });
   S.netMsgIdx[forP] = S.msgs.length;
