@@ -236,7 +236,7 @@ var G = window.G || (window.G = {});
     var list = Object.keys(So.friends).map(function (k) { return So.friends[k]; });
     list.sort(function (a, b) { return (isOn(b) - isOn(a)) || String(a.name).localeCompare(b.name); });
     var n = list.filter(isOn).length;
-    $('friendsBtn').querySelector('span').textContent = list.length ? n + ' de ' + list.length + ' online' : 'Convide pelo link';
+    $('friendsBtn').querySelector('span:not(.bi)').textContent = list.length ? n + ' de ' + list.length + ' online' : 'Convide pelo link';
     box.innerHTML = list.length ? '' : '<p class="mut">Você ainda não tem amigos aqui. Mande o seu link de convite acima.</p>';
     list.forEach(function (f) {
       var el = document.createElement('div'); el.className = 'fr';

@@ -213,7 +213,7 @@
     var b = A.S.map.bases[A.me];
     G.view.d = W < H ? 19 : 15;
     centerOn((b.x + 0.5) * G.TILE, (b.y + 0.5) * G.TILE);
-    A.ui.tab = 'u'; buildBar(); cmdSig = ''; lastHud = 0;
+    A.ui.tab = 'u'; buildBar(); cmdSig = ''; lastHud = 0; A.resetCoach(); A.clkN = null;
     G.Snd.init(); G.Snd.ambient(true);
     var fac = G.FACTIONS[(cfg.factions || cfg.init.factions)[A.me]];
     if (cfg.mission) toast(cfg.mission.name + ': ' + G.MISSIONS[cfg.missionIdx].brief);
@@ -413,16 +413,14 @@
   function buildBar() {
     var bar = $('buildBar'); bar.innerHTML = '';
     var f = A.S.players[A.me].f;
-    var tabB = document.createElement('button'); tabB.className = 'ub tab'; tabB.innerHTML = A.ui.tab === 'u' ? '<b>MÓDULOS</b><span class=n>construir base</span>' : '<b>UNIDADES</b><span class=n>treinar</span>';
-    tabB.onclick = function () { A.ui.tab = A.ui.tab === 'u' ? 'b' : 'u'; A.ui.pending = null; A.ui.ghost = null; cmdSig = ''; G.Snd.play('click'); buildBar(); };
-    bar.appendChild(tabB);
+    document.querySelectorAll('.tabs [data-tab]').forEach(function (tb) { tb.classList.toggle('on', tb.dataset.tab === A.ui.tab); });
     if (A.ui.tab === 'b') {
       G.FACTIONS[f].modules.forEach(function (t) {
         var T = G.TYPES[t], b = document.createElement('button');
         b.className = 'ub mod'; b.dataset.m = t; b.title = T.name + ' — ' + T.desc;
         var c = document.createElement('canvas'); icon(c, t, f); b.appendChild(c);
         var n = document.createElement('span'); n.className = 'n'; n.textContent = T.name; b.appendChild(n);
-        var co = document.createElement('span'); co.className = 'c'; co.textContent = T.cost; b.appendChild(co);
+        var co = document.createElement('span'); co.className = 'c'; co.innerHTML = G.ICON.bolt + T.cost; b.appendChild(co);
         b.onclick = function () {
           var P = A.S.players[A.me];
           if (P.credits < T.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', f); return; }
@@ -438,10 +436,11 @@
       b.className = 'ub'; b.dataset.t = t; b.title = T.name + ' — ' + T.desc;
       var c = document.createElement('canvas'); icon(c, t, f); b.appendChild(c);
       var n = document.createElement('span'); n.className = 'n'; n.textContent = T.name; b.appendChild(n);
-      var co = document.createElement('span'); co.className = 'c'; co.textContent = T.cost; b.appendChild(co);
+      var co = document.createElement('span'); co.className = 'c'; co.innerHTML = G.ICON.bolt + T.cost; b.appendChild(co);
+      var nd = document.createElement('span'); nd.className = 'need'; nd.hidden = true; b.appendChild(nd);
       var q = document.createElement('span'); q.className = 'q'; q.hidden = true; b.appendChild(q);
       var pg = document.createElement('span'); pg.className = 'pg'; b.appendChild(pg);
-      var lk = document.createElement('span'); lk.className = 'lk'; lk.textContent = '🔒'; lk.hidden = true; b.appendChild(lk);
+      var lk = document.createElement('span'); lk.className = 'lk'; lk.innerHTML = G.ICON.lock; lk.hidden = true; b.appendChild(lk);
       var press = 0, held = false;
       b.addEventListener('pointerdown', function () { held = false; press = setTimeout(function () { held = true; A.cmd({ c: 'cancel', t: t }); }, 550); });
       b.addEventListener('pointerup', function () { clearTimeout(press); });
@@ -456,6 +455,12 @@
     });
   }
 
+  document.querySelectorAll('.tabs [data-tab]').forEach(function (tb) {
+    tb.onclick = function () { if (!A.S) return; A.ui.tab = tb.dataset.tab; A.ui.pending = null; A.ui.ghost = null; cmdSig = ''; G.Snd.play('click'); buildBar(); };
+  });
+  document.querySelectorAll('[data-ico]').forEach(function (el) { el.innerHTML = G.ICON[el.dataset.ico] || ''; });
+  $('pause').innerHTML = G.ICON.pause; $('coachX').innerHTML = G.ICON.close;
+
   var cmdSig = '';
   function cmdBar() {
     var S = A.S, ids = selIds(), P = S.players[A.me], st = G.FACTIONS[P.f].strike;
@@ -465,24 +470,28 @@
     var sig = [ids.length > 0, canDeploy, A.ui.pending, A.ui.boxMode, Math.ceil(P.strikeCd), P.credits >= st.cost, selB && selB.id, canUp, canUp && P.credits >= G.TYPES[selB.t].up.cost].join('|');
     if (sig === cmdSig) return; cmdSig = sig;
     var bar = $('cmdBar'); bar.innerHTML = '';
-    function btn(label, on, fn, cls) { var b = document.createElement('button'); b.className = 'cb' + (on ? ' on' : '') + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = function () { G.Snd.play('click'); fn(); cmdSig = ''; }; bar.appendChild(b); }
+    function btn(label, on, fn, cls, ic, tip) {
+      var b = document.createElement('button'); b.className = 'cb' + (on ? ' on' : '') + (cls ? ' ' + cls : '');
+      b.innerHTML = (ic ? G.ICON[ic] : '') + '<span class="l"></span>'; b.querySelector('.l').textContent = label; b.title = tip || label; b.setAttribute('aria-label', label);
+      b.onclick = function () { G.Snd.play('click'); fn(); cmdSig = ''; }; bar.appendChild(b);
+    }
     if (ids.length) {
-      btn('Atacar', A.ui.pending === 'amove', function () { A.ui.pending = A.ui.pending === 'amove' ? null : 'amove'; });
-      btn('Patrulhar', A.ui.pending === 'patrol', function () { A.ui.pending = A.ui.pending === 'patrol' ? null : 'patrol'; });
-      btn('Parar', false, function () { A.cmd({ c: 'stop', ids: selIds() }); });
-      if (canDeploy) btn('Instalar', false, function () { A.cmd({ c: 'deploy', ids: selIds() }); });
-      btn('Desmarcar', false, function () { A.ui.sel = {}; A.ui.pending = null; });
+      btn('Atacar', A.ui.pending === 'amove', function () { A.ui.pending = A.ui.pending === 'amove' ? null : 'amove'; }, '', 'attack', 'Atacar (A): vão até o ponto atacando o que encontrarem');
+      btn('Patrulhar', A.ui.pending === 'patrol', function () { A.ui.pending = A.ui.pending === 'patrol' ? null : 'patrol'; }, '', 'patrol', 'Patrulhar (P): vai e volta entre dois pontos');
+      btn('Parar', false, function () { A.cmd({ c: 'stop', ids: selIds() }); }, '', 'stop');
+      if (canDeploy) btn('Instalar', false, function () { A.cmd({ c: 'deploy', ids: selIds() }); }, 'up', 'deploy', 'Instalar no lugar (extrator sobre a fenda, torre, mina)');
+      btn('Desmarcar', false, function () { A.ui.sel = {}; A.ui.pending = null; }, '', 'close');
     } else if (selB) {
       var UT = G.TYPES[selB.t];
-      if (canUp) btn((G.FACTIONS[P.f].kind === 'alien' ? 'Evoluir · ' : 'Melhorar · ') + UT.up.cost, false, function () { if (P.credits < UT.up.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', P.f); return; } A.cmd({ c: 'upgrade', id: selB.id }); }, P.credits >= UT.up.cost ? '' : 'off');
-      btn('Desmarcar', false, function () { A.ui.sel = {}; });
+      if (canUp) btn((G.FACTIONS[P.f].kind === 'alien' ? 'Evoluir · ' : 'Melhorar · ') + UT.up.cost, false, function () { if (P.credits < UT.up.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', P.f); return; } A.cmd({ c: 'upgrade', id: selB.id }); }, P.credits >= UT.up.cost ? 'up' : 'off', 'up', 'Libera unidades mais fortes');
+      btn('Desmarcar', false, function () { A.ui.sel = {}; }, '', 'close');
     } else {
-      btn('Exército', false, function () { A.ui.sel = {}; S.ents.forEach(function (e) { var r = G.TYPES[e.t].role; if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building && r !== 'ext' && r !== 'tower') A.ui.sel[e.id] = 1; }); });
+      btn('Exército', false, function () { A.ui.sel = {}; S.ents.forEach(function (e) { var r = G.TYPES[e.t].role; if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building && r !== 'ext' && r !== 'tower') A.ui.sel[e.id] = 1; }); }, '', 'army', 'Seleciona todas as tropas de combate');
     }
     var stLabel = P.strikeCd > 0 ? st.name + ' (' + Math.ceil(P.strikeCd) + 's)' : st.name + ' · ' + st.cost;
-    btn(stLabel, A.ui.pending === 'strike', function () { if (P.strikeCd > 0 || P.credits < st.cost) { toast(P.strikeCd > 0 ? 'Recarregando.' : 'Créditos insuficientes.'); return; } A.ui.pending = A.ui.pending === 'strike' ? null : 'strike'; if (A.ui.pending) toast('Toque no alvo do ataque.'); }, P.strikeCd > 0 || P.credits < st.cost ? 'off' : '');
-    if (isTouch) btn('Caixa', A.ui.boxMode, function () { A.ui.boxMode = !A.ui.boxMode; if (A.ui.boxMode) toast('Arraste para selecionar várias unidades.'); });
-    btn('Base', false, function () { var hq = S.byId[P.hq], b = S.map.bases[A.me]; centerOn(hq ? hq.x : (b.x + .5) * G.TILE, hq ? hq.y : (b.y + .5) * G.TILE); });
+    btn(stLabel, A.ui.pending === 'strike', function () { if (P.strikeCd > 0 || P.credits < st.cost) { toast(P.strikeCd > 0 ? 'Recarregando.' : 'Créditos insuficientes.'); return; } A.ui.pending = A.ui.pending === 'strike' ? null : 'strike'; if (A.ui.pending) toast('Toque no alvo do ataque.'); }, P.strikeCd > 0 || P.credits < st.cost ? 'off' : '', 'strike', 'Ataque especial em área (B)');
+    if (isTouch) btn('Caixa', A.ui.boxMode, function () { A.ui.boxMode = !A.ui.boxMode; if (A.ui.boxMode) toast('Arraste para selecionar várias unidades.'); }, '', 'box', 'Seleção em caixa');
+    btn('Base', false, function () { var hq = S.byId[P.hq], b = S.map.bases[A.me]; centerOn(hq ? hq.x : (b.x + .5) * G.TILE, hq ? hq.y : (b.y + .5) * G.TILE); }, '', 'home', 'Volta a câmera para a base');
   }
 
   var lastHud = 0;
@@ -492,12 +501,17 @@
     for (var id in A.ui.sel) { var e = S.byId[id]; if (!e || e.hp <= 0) delete A.ui.sel[id]; }
     cmdBar();
     if (now - lastHud < 150) return; lastHud = now;
-    $('hCr').textContent = '⚡ ' + Math.floor(P.credits) + '/' + (P.cap || 0) + (W > 600 ? ' (+' + (P.rate || 0) + '/s)' : '');
+    var cap = P.cap || 1;
+    $('hCr').textContent = Math.floor(P.credits); $('hCap').textContent = '/' + cap; $('hRate').textContent = '+' + (P.rate || 0) + '/s';
+    $('hCrBar').style.setProperty('--p', Math.min(100, P.credits / cap * 100) + '%');
     var pop = 0; S.ents.forEach(function (e) { if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building) pop++; });
-    $('hPop').textContent = pop + '/' + (P.popCap || G.POP);
+    var pc = P.popCap || G.POP;
+    $('hPop').textContent = pop + '/' + pc; $('hPopBar').style.setProperty('--p', Math.min(100, pop / pc * 100) + '%'); $('hPopBar').classList.toggle('full', pop >= pc);
     var ph = (S.time % G.DAY), night = ph >= G.DAY / 2, left = Math.ceil((night ? G.DAY : G.DAY / 2) - ph);
-    $('hClock').textContent = (night ? 'Noite ' : 'Dia ') + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
-    $('hClock').style.color = G.favored(S, A.me) ? '#6dff9a' : '#ff9a7a';
+    $('hClock').textContent = Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+    if (A.clkN !== night) { A.clkN = night; $('hClockI').innerHTML = night ? G.ICON.moon : G.ICON.sun; }
+    var fav = G.favored(S, A.me), ck = $('hClock').parentNode.parentNode; ck.classList.toggle('good', fav); ck.classList.toggle('bad', !fav);
+    ck.title = (night ? 'Noite' : 'Dia') + ' — ' + (fav ? 'sua facção está mais forte agora.' : 'o inimigo está mais forte agora.');
     var obj = '';
     if (S.mission && S.mission.goal === 'survive') { var rem = Math.max(0, Math.ceil(S.mission.time - (S.time - S.mission.start))); obj = 'Resista: ' + Math.floor(rem / 60) + ':' + ('0' + rem % 60).slice(-2); }
     else obj = A.mode === 'solo' ? 'Destrua o QG inimigo' : (A.mode === 'host' ? 'Online · anfitrião' : 'Online · convidado');
@@ -511,6 +525,10 @@
       q.hidden = !counts[t]; q.textContent = counts[t] || '';
       pg.style.width = prog[t] ? Math.min(100, prog[t] * 100) + '%' : '0';
       var locked = !G.producers(S, A.me, t).length; lk.hidden = !locked;
+      var nd = b.querySelector('.need'), co = b.querySelector('.c');
+      if (locked) { var need = G.PRODUCER[T.role], nm = G.TYPES[G.typeOf(P.f, need[0])].name; nd.textContent = (need[1] > 1 ? 'Melhore ' : 'Requer ') + nm.split(' ')[0]; }
+      nd.hidden = !locked; co.hidden = locked;
+      b.classList.toggle('locked', locked);
       b.classList.toggle('off', locked || P.credits < T.cost);
     });
     // informação da seleção
@@ -524,7 +542,64 @@
     if (A.ui.pending === 'patrol') info = 'Toque no ponto de patrulha.';
     if (A.ui.pending === 'strike') info = 'Toque no alvo do ataque especial.';
     if (A.ui.pending && A.ui.pending.indexOf('place:') === 0) info = 'Toque no chão perto da base para construir ' + G.TYPES[A.ui.pending.slice(6)].name + '.';
-    $('selinfo').textContent = info;
+    $('selinfo').textContent = A.ui.pending ? info : (ids.length > 1 ? info : '');
+    selCard(S, ids);
+    coach(S, P, pop, pc);
+  }
+
+  // cartão da seleção: retrato, vida e descrição
+  var picCache = {}, lastSel = '';
+  function selCard(S, ids) {
+    var el = $('selcard');
+    if (ids.length !== 1 || A.ui.pending) { el.hidden = true; lastSel = ''; return; }
+    var e = S.byId[ids[0]]; if (!e) { el.hidden = true; return; }
+    var T = G.TYPES[e.t], f = S.players[e.o].f;
+    el.hidden = false;
+    if (lastSel !== e.t + e.o) {
+      lastSel = e.t + e.o;
+      var key = e.t, src = picCache[key];
+      if (!src) { src = document.createElement('canvas'); G.R.icon(src, e.t, f); picCache[key] = src; }
+      var pc = $('selPic').getContext('2d'); pc.clearRect(0, 0, 112, 112); pc.drawImage(src, 0, 0, 112, 112);
+    }
+    $('selName').textContent = T.name + (T.up ? ' · nível ' + (e.lv || 1) : '') + (e.o !== A.me ? ' (inimigo)' : '');
+    var fr = Math.max(0, e.hp / T.hp), hb = $('selHp'); hb.style.width = (fr * 100) + '%'; hb.className = fr < 0.3 ? 'low' : fr < 0.6 ? 'mid' : '';
+    var sub = Math.ceil(e.hp) + '/' + T.hp + ' de vida';
+    if (e.o === A.me && e.bp < 1) sub = 'Construindo… ' + Math.floor(e.bp * 100) + '%';
+    else if (e.o === A.me && e.upg) sub = 'Melhorando… ' + Math.floor(e.upg * 100) + '%';
+    else if (T.desc && e.o === A.me) sub += ' · ' + T.desc;
+    $('selSub').textContent = sub;
+  }
+
+  // dicas de próximo passo para quem está começando
+  var coachDone = {}, coachCur = '', coachT0 = 0;
+  A.resetCoach = function () { coachDone = {}; coachCur = ''; $('coach').hidden = true; };
+  $('coachX').onclick = function () { if (coachCur) coachDone[coachCur] = 1; $('coach').hidden = true; coachCur = ''; };
+  function coach(S, P, pop, pc) {
+    if (A.mode === 'guest' && !S.players) return;
+    var me = A.me, f = P.f, cnt = {}, army = 0, idleExt = 0, barr = null, fact = 0;
+    S.ents.forEach(function (e) {
+      if (e.o !== me || e.hp <= 0) return; var T = G.TYPES[e.t]; cnt[T.role] = (cnt[T.role] || 0) + 1;
+      if (T.role === 'barr' && e.bp >= 1) barr = e; if (T.role === 'fact' && e.bp >= 1) fact++;
+      if (!T.building && ['ext', 'tower', 'mine', 'medic'].indexOf(T.role) < 0) army++;
+    });
+    var nm = function (r) { return G.TYPES[G.typeOf(f, r)].name; };
+    var tips = [
+      ['ext', !cnt.ext && !cnt.extB, 'Treine um ' + nm('ext') + ' (aba Unidades). Ele gera energia sobre uma fenda de éter.'],
+      ['extgo', cnt.ext && !cnt.extB, 'Selecione o ' + nm('ext') + ', leve até uma fenda brilhante e toque em Instalar.'],
+      ['barr', (cnt.extB || 0) >= 1 && !cnt.barr, 'Abra a aba Módulos e construa um ' + nm('barr') + ' para treinar soldados.'],
+      ['army', barr && army < 3, 'Treine soldados: toque nas unidades liberadas pelo ' + nm('barr') + '.'],
+      ['pop', pop >= pc - 1, 'Limite de unidades atingido: construa mais uma ' + nm('power') + ' (aba Módulos).'],
+      ['ext2', S.time > 70 && (cnt.extB || 0) < 2, 'Mais energia: instale outro ' + nm('ext') + ' em uma fenda livre.'],
+      ['up', barr && barr.lv < 2 && S.time > 100, 'Selecione o ' + nm('barr') + ' e toque em Melhorar para liberar novas unidades.'],
+      ['fact', S.time > 120 && !cnt.fact, 'Construa uma ' + nm('fact') + ' para robôs, minas, tanques e artilharia.'],
+      ['atk', army >= 8, 'Seu exército está pronto: toque em Exército, depois Atacar, e toque perto do QG inimigo.']
+    ];
+    var pick = null;
+    for (var i = 0; i < tips.length; i++) if (tips[i][1] && !coachDone[tips[i][0]]) { pick = tips[i]; break; }
+    if (coachCur && (!pick || pick[0] !== coachCur)) { coachDone[coachCur] = 1; } // passo cumprido
+    if (!pick) { $('coach').hidden = true; coachCur = ''; return; }
+    if (pick[0] !== coachCur) { coachCur = pick[0]; $('coachT').textContent = pick[2]; $('coach').hidden = false; coachT0 = S.time; }
+    if (pick[0] === 'atk' && S.time - coachT0 > 25) { coachDone.atk = 1; }
   }
 
   function toast(text) {
@@ -568,8 +643,9 @@
   function qLabel() { $('quality').textContent = 'Gráficos: ' + (G.quality === 'leve' ? 'leves (para celular antigo)' : 'alto') + ' — vale na próxima partida'; }
   qLabel();
   $('quality').onclick = function () { G.setQuality(G.quality === 'leve' ? 'alto' : 'leve'); qLabel(); };
-  $('mute').onclick = function () { G.Snd.on = !G.Snd.on; $('mute').textContent = G.Snd.on ? 'Som' : 'Mudo'; store('frubra_mute', G.Snd.on ? '0' : '1'); G.Snd.ambient(G.Snd.on && !!A.S); if (!G.Snd.on && window.speechSynthesis) speechSynthesis.cancel(); };
-  if (store('frubra_mute') === '1') { G.Snd.on = false; $('mute').textContent = 'Mudo'; }
+  $('mute').onclick = function () { G.Snd.on = !G.Snd.on; $('mute').innerHTML = G.Snd.on ? G.ICON.sound : G.ICON.mute; store('frubra_mute', G.Snd.on ? '0' : '1'); G.Snd.ambient(G.Snd.on && !!A.S); if (!G.Snd.on && window.speechSynthesis) speechSynthesis.cancel(); };
+  if (store('frubra_mute') === '1') { G.Snd.on = false; }
+  $('mute').innerHTML = G.Snd.on ? G.ICON.sound : G.ICON.mute;
   document.addEventListener('visibilitychange', function () { if (document.hidden && A.mode === 'solo' && A.S && !A.ended) { A.paused = true; $('pauseInfo').textContent = 'O jogo está pausado.'; panel('pPause', 1); } });
 
   // ================= laço principal =================

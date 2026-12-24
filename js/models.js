@@ -13,11 +13,28 @@ G.buildModels = function (THREE) {
     (glow ? this.g : this.b).push({ g: geo, c: color });
     return this;
   };
-  Part.prototype.box = function (w, h, d, c, p, r, glow) { return this.add(new THREE.BoxGeometry(w, h, d), c, p, r, null, glow); };
-  Part.prototype.cyl = function (rt, rb, h, c, p, r, seg, glow) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg || 10), c, p, r, null, glow); };
-  Part.prototype.sph = function (rad, c, p, s, glow, seg) { return this.add(new THREE.SphereGeometry(rad, seg || 12, Math.max(6, (seg || 12) * 0.7 | 0)), c, p, null, s, glow); };
-  Part.prototype.cone = function (rad, h, c, p, r, seg, glow) { return this.add(new THREE.ConeGeometry(rad, h, seg || 8), c, p, r, null, glow); };
-  Part.prototype.torus = function (R, t, c, p, r, glow) { return this.add(new THREE.TorusGeometry(R, t, 6, 24), c, p, r, null, glow); };
+  // caixa com cantos arredondados (chanfro com normais suaves): tira o visual "quadrado"
+  function roundBox(w, h, d, rf) {
+    var r = Math.min(w, h, d) * (rf === undefined ? 0.24 : rf);
+    var g = new THREE.BoxGeometry(w, h, d, 3, 3, 3), pa = g.attributes.position, na = g.attributes.normal;
+    var hx = w / 2, hy = h / 2, hz = d / 2, v = new V(), inner = new V(), n = new V();
+    function remap(x, hh) { var a = Math.abs(x); if (a > hh * 0.999) return x; return Math.sign(x) * (hh - r); } // grade: borda, borda-r
+    for (var i = 0; i < pa.count; i++) {
+      v.set(remap(pa.getX(i), hx), remap(pa.getY(i), hy), remap(pa.getZ(i), hz));
+      inner.set(Math.max(-hx + r, Math.min(hx - r, v.x)), Math.max(-hy + r, Math.min(hy - r, v.y)), Math.max(-hz + r, Math.min(hz - r, v.z)));
+      n.copy(v).sub(inner); if (n.lengthSq() < 1e-12) n.set(na.getX(i), na.getY(i), na.getZ(i)); n.normalize();
+      v.copy(inner).addScaledVector(n, r);
+      pa.setXYZ(i, v.x, v.y, v.z); na.setXYZ(i, n.x, n.y, n.z);
+    }
+    return g;
+  }
+  Part.prototype.box = function (w, h, d, c, p, r, glow) { return this.add(glow ? new THREE.BoxGeometry(w, h, d) : roundBox(w, h, d), c, p, r, null, glow); };
+  Part.prototype.cyl = function (rt, rb, h, c, p, r, seg, glow) { return this.add(new THREE.CylinderGeometry(rt, rb, h, Math.max(16, seg || 0)), c, p, r, null, glow); };
+  Part.prototype.sph = function (rad, c, p, s, glow, seg) { var sg = Math.max(18, seg || 0); return this.add(new THREE.SphereGeometry(rad, sg, Math.max(10, sg * 0.7 | 0)), c, p, null, s, glow); };
+  Part.prototype.cone = function (rad, h, c, p, r, seg, glow) { return this.add(new THREE.ConeGeometry(rad, h, Math.max(14, seg || 0)), c, p, r, null, glow); };
+  Part.prototype.torus = function (R, t, c, p, r, glow) { return this.add(new THREE.TorusGeometry(R, t, 10, 32), c, p, r, null, glow); };
+  // cápsula: membros e corpos orgânicos mais lisos
+  Part.prototype.cap = function (rad, len, c, p, r, s, glow) { return this.add(new THREE.CapsuleGeometry(rad, len, 6, 14), c, p, r, s, glow); };
   Part.prototype.ico = function (rad, c, p, s, r) { return this.add(new THREE.IcosahedronGeometry(rad, 0), c, p, r, s); };
 
   function merge(list) {
@@ -42,29 +59,34 @@ G.buildModels = function (THREE) {
   function done(part) { return { body: merge(part.b), glow: merge(part.g) }; }
 
   // ---------- paletas ----------
-  var AU = { armor: '#e4eaef', armor2: '#b4c0cb', mid: '#7d8a96', dark: '#39434d', black: '#1b2026', glow: '#5fe3ff', warm: '#ffb347', red: '#ff3b30', white: '#eafcff' };
-  var NY = { shell: '#6b2f9c', shell2: '#9450cf', dark: '#2b1142', flesh: '#b4588d', bone: '#e9dcc8', glow: '#7dffb0', glow2: '#d2ff5c', mem: '#a77ae0', warm: '#ffb347' };
+  // humanos: militar de colônia (verde-oliva, aço, detalhes areia e faixas de perigo); alienígenas: quitina escura, carne viva, osso e bioluminescência
+  var AU = { armor: '#a3a888', armor2: '#7d8468', mid: '#6d7273', dark: '#3d4347', black: '#17191c', glow: '#4fd6ff', warm: '#ffb347', red: '#ff3b30', white: '#fff3dc', tan: '#b8a074', haz: '#e0a530' };
+  var NY = { shell: '#55305a', shell2: '#7d4874', dark: '#2a172a', flesh: '#a8485a', bone: '#ddcfab', glow: '#9dff6a', glow2: '#d8ff4a', mem: '#86507e', warm: '#ffb347' };
   var H = Math.PI / 2;
 
   var M = {};
 
   // ======================= CONSÓRCIO AURORA =======================
-  // Fuzileiro
+  // Fuzileiro (soldado de armadura com capacete e fuzil)
   (function () {
     var b = new Part();
-    b.box(0.2, 0.1, 0.2, AU.mid, [0, 0.34, 0]);                       // cintura
-    b.box(0.2, 0.22, 0.28, AU.armor, [0.01, 0.48, 0]);                 // tronco
-    b.box(0.05, 0.14, 0.2, AU.armor2, [0.11, 0.48, 0]);                // peitoral
-    b.box(0.13, 0.08, 0.11, AU.armor, [0, 0.58, 0.16]); b.box(0.13, 0.08, 0.11, AU.armor, [0, 0.58, -0.16]); // ombreiras
-    b.box(0.11, 0.2, 0.2, AU.dark, [-0.14, 0.5, 0]);                   // mochila
-    b.sph(0.095, AU.armor, [0.02, 0.67, 0], [1, 1.05, 0.95]);           // capacete
-    b.box(0.2, 0.06, 0.06, AU.dark, [0.12, 0.46, 0.15], [0, 0, -0.3]); // braço
-    b.box(0.2, 0.06, 0.06, AU.dark, [0.12, 0.46, -0.05], [0, 0.4, -0.3]);
-    b.box(0.42, 0.045, 0.045, AU.black, [0.22, 0.43, 0.07]);           // fuzil
-    b.box(0.1, 0.07, 0.05, AU.dark, [0.13, 0.41, 0.07]);
-    b.box(0.045, 0.035, 0.13, AU.glow, [0.105, 0.675, 0], null, true); // visor
-    b.box(0.02, 0.06, 0.08, AU.glow, [-0.2, 0.52, 0], null, true);
-    function leg(z) { var l = new Part(); l.box(0.1, 0.17, 0.1, AU.armor2, [0, -0.09, 0]); l.box(0.11, 0.15, 0.11, AU.armor, [0.015, -0.24, 0]); l.box(0.15, 0.05, 0.11, AU.dark, [0.035, -0.31, 0]); return done(l); }
+    b.cap(0.085, 0.06, AU.mid, [0, 0.36, 0], [H, 0, 0]);                    // quadril
+    b.cap(0.11, 0.1, AU.armor, [0.01, 0.49, 0], [H, 0, 0], [1, 1.25, 0.95]); // tronco
+    b.box(0.06, 0.15, 0.2, AU.armor2, [0.1, 0.5, 0]);                       // placa do peito
+    b.box(0.02, 0.03, 0.16, AU.haz, [0.135, 0.56, 0]);                      // faixa
+    b.sph(0.07, AU.armor, [0, 0.6, 0.15], [1, 0.8, 1]); b.sph(0.07, AU.armor, [0, 0.6, -0.15], [1, 0.8, 1]); // ombreiras
+    b.box(0.1, 0.2, 0.18, AU.dark, [-0.14, 0.51, 0]);                        // mochila
+    b.cyl(0.025, 0.025, 0.16, AU.mid, [-0.17, 0.66, 0.06], null, 8);         // antena
+    b.sph(0.092, AU.armor2, [0.02, 0.69, 0], [1.05, 1, 0.95]);               // capacete
+    b.sph(0.07, AU.black, [0.06, 0.68, 0], [0.8, 0.75, 1.05]);               // rosto
+    b.cap(0.03, 0.12, AU.dark, [0.1, 0.47, 0.15], [0, 0.2, -1.2]);           // braços
+    b.cap(0.03, 0.12, AU.dark, [0.13, 0.46, -0.04], [0, 0.6, -1.25]);
+    b.box(0.44, 0.05, 0.05, AU.black, [0.24, 0.44, 0.07]);                  // fuzil
+    b.box(0.12, 0.08, 0.055, AU.mid, [0.14, 0.42, 0.07]);
+    b.cyl(0.018, 0.018, 0.1, AU.black, [0.5, 0.44, 0.07], [0, 0, -H], 8);
+    b.box(0.03, 0.035, 0.13, AU.glow, [0.112, 0.69, 0], null, true);         // visor
+    b.box(0.02, 0.05, 0.06, AU.warm, [-0.195, 0.53, 0], null, true);
+    function leg() { var l = new Part(); l.cap(0.05, 0.1, AU.armor2, [0, -0.09, 0]); l.cap(0.052, 0.08, AU.armor, [0.015, -0.23, 0]); l.box(0.16, 0.05, 0.1, AU.dark, [0.035, -0.31, 0]); return done(l); }
     M.aur_fuz = { main: done(b), parts: { legL: { geo: leg(), pivot: [0, 0.33, 0.075] }, legR: { geo: leg(), pivot: [0, 0.33, -0.075] } } };
   })();
 
@@ -212,7 +234,7 @@ G.buildModels = function (THREE) {
     b.sph(0.025, NY.glow, [0.27, 0.31, 0.045], null, true, 6); b.sph(0.025, NY.glow, [0.27, 0.31, -0.045], null, true, 6);
     b.sph(0.03, NY.glow, [-0.33, 0.34, 0], null, true, 6);
     var l = new Part();
-    [-0.12, 0.02, 0.15].forEach(function (x) { [-1, 1].forEach(function (s) { l.box(0.03, 0.03, 0.3, NY.dark, [x, -0.08, s * 0.17], [s * 0.75, 0, 0]); l.box(0.025, 0.2, 0.025, NY.dark, [x, -0.17, s * 0.29]); }); });
+    [-0.12, 0.02, 0.15].forEach(function (x) { [-1, 1].forEach(function (s) { l.cap(0.018, 0.26, NY.dark, [x, -0.08, s * 0.17], [s * 0.75 + H, 0, 0]); l.cap(0.015, 0.17, NY.shell, [x, -0.17, s * 0.29]); l.sph(0.025, NY.shell2, [x, -0.03, s * 0.27]); }); });
     M.nyx_rast = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.27, 0], skitter: true } } };
   })();
 
@@ -361,7 +383,7 @@ G.buildModels = function (THREE) {
       b.box(0.04, 0.03, 0.03, AU.warm, [0.37, 0.58, s * 0.26], null, true);
     });
     b.box(0.03, 0.12, 0.03, AU.mid, [-0.1, 0.82, 0.1]);
-    function leg() { var l = new Part(); l.box(0.11, 0.24, 0.11, AU.armor2, [0, -0.12, 0]); l.box(0.12, 0.2, 0.12, AU.dark, [0.03, -0.32, 0]); l.box(0.22, 0.05, 0.16, AU.black, [0.05, -0.43, 0]); return done(l); }
+    function leg() { var l = new Part(); l.cap(0.06, 0.15, AU.armor2, [0, -0.12, 0]); l.sph(0.065, AU.mid, [0.01, -0.22, 0]); l.cap(0.062, 0.12, AU.dark, [0.03, -0.32, 0]); l.box(0.22, 0.05, 0.16, AU.black, [0.05, -0.43, 0]); return done(l); }
     M.aur_robo = { main: done(b), parts: { legL: { geo: leg(), pivot: [0, 0.48, 0.11] }, legR: { geo: leg(), pivot: [0, 0.48, -0.11] } } };
   })();
   // Medidrone (flutuante, cruz de luz)
@@ -380,7 +402,7 @@ G.buildModels = function (THREE) {
     b.cyl(0.13, 0.15, 0.12, AU.mid, [0, 0.2, 0], null, 10);
     b.sph(0.12, AU.armor2, [0, 0.26, 0], [1, 0.5, 1], false, 10);
     b.box(0.04, 0.03, 0.04, AU.red, [0, 0.33, 0], null, true);
-    var l = new Part(); for (var i = 0; i < 4; i++) { var a = i / 4 * Math.PI * 2 + 0.78; l.box(0.18, 0.025, 0.025, AU.dark, [Math.cos(a) * 0.15, -0.04, Math.sin(a) * 0.15], [0, -a, -0.6]); }
+    var l = new Part(); for (var i = 0; i < 4; i++) { var a = i / 4 * Math.PI * 2 + 0.78; l.cap(0.016, 0.16, AU.dark, [Math.cos(a) * 0.15, -0.04, Math.sin(a) * 0.15], [0, -a, -0.6 - H]); }
     M.aur_mina = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.18, 0], skitter: true } } };
     var m = new Part(); m.cyl(0.14, 0.16, 0.03, AU.mid, [0, 0.015, 0], null, 10); m.box(0.035, 0.02, 0.035, AU.red, [0, 0.04, 0], null, true);
     M.aur_mineB = { main: done(m), parts: {} };
@@ -426,7 +448,7 @@ G.buildModels = function (THREE) {
     b.sph(0.12, NY.dark, [0.3, 0.24, 0], [1, 0.8, 1], false, 10);
     b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, 0.07], [0, 0.4, -H], 6); b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, -0.07], [0, -0.4, -H], 6);
     b.sph(0.035, NY.glow, [0.37, 0.3, 0.06], null, true, 6); b.sph(0.035, NY.glow, [0.37, 0.3, -0.06], null, true, 6);
-    var l = new Part(); for (var i = 0; i < 3; i++) for (var s = -1; s <= 1; s += 2) l.box(0.04, 0.03, 0.28, NY.dark, [-0.15 + i * 0.15, -0.08, s * 0.2], [s * 0.5, 0, 0]);
+    var l = new Part(); for (var i = 0; i < 3; i++) for (var s = -1; s <= 1; s += 2) l.cap(0.02, 0.25, NY.dark, [-0.15 + i * 0.15, -0.08, s * 0.2], [s * 0.5 + H, 0, 0]);
     M.nyx_cara = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.22, 0], skitter: true } } };
   })();
   // Simbionte (água-viva flutuante)

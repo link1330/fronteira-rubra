@@ -221,8 +221,11 @@ G.whenThree = function (cb) {
       renderer.shadowMap.type = T3.PCFSoftShadowMap;
       makeTextures();
       models = G.buildModels(T3);
-      mats.body = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
-      mats.flesh = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05 });
+      R.env = makeEnv();
+      // humanos: metal pintado com reflexo; alienígenas: carapaça orgânica brilhante (verniz)
+      mats.body = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 });
+      mats.flesh = G.quality === 'leve' ? new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.1 })
+        : new T3.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, clearcoat: 0.9, clearcoatRoughness: 0.22, sheen: 0.3, sheenRoughness: 0.6, sheenColor: new T3.Color('#b98cff') });
       mats.glow = new T3.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
       mats.selMe = new T3.MeshBasicMaterial({ map: tex.ring, color: '#7dff9a', transparent: true, depthWrite: false, opacity: 0.9 });
       mats.selEn = new T3.MeshBasicMaterial({ map: tex.ring, color: '#ff5a4a', transparent: true, depthWrite: false, opacity: 0.9 });
@@ -238,6 +241,8 @@ G.whenThree = function (cb) {
     // cena nova a cada partida
     scene = new T3.Scene();
     scene.background = new T3.Color('#0b0504');
+    scene.environment = R.env; scene.environmentIntensity = 0.8;
+    R.composer = null;
     camera = new T3.PerspectiveCamera(38, 1, 0.5, 200);
     hemi = new T3.HemisphereLight('#ffd9bf', '#5a2414', 0.9); scene.add(hemi);
     sun = new T3.DirectionalLight('#fff0dc', 2.6); sun.castShadow = true;
@@ -255,7 +260,38 @@ G.whenThree = function (cb) {
     return true;
   };
 
-  R.resize = function (w, h) { if (!renderer) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); R.W = w; R.H = h; };
+  R.resize = function (w, h) { if (!renderer) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); R.W = w; R.H = h; if (R.composer) { R.composer.setSize(w, h); R.bloom.resolution.set(w, h); } };
+
+  // ambiente para reflexos: céu quente em cima, chão escuro, alguns painéis claros para brilhos nas bordas
+  function makeEnv() {
+    var pm = new T3.PMREMGenerator(renderer), sc = new T3.Scene();
+    var sg = new T3.SphereGeometry(10, 32, 16), col = [], p = sg.attributes.position, c = new T3.Color(), top = new T3.Color('#fff1e4'), hor = new T3.Color('#c8764e'), bot = new T3.Color('#1c0d09');
+    for (var i = 0; i < p.count; i++) { var y = p.getY(i) / 10; if (y > 0) c.copy(hor).lerp(top, Math.pow(y, 0.6)); else c.copy(hor).lerp(bot, Math.min(1, -y * 3)); col.push(c.r, c.g, c.b); }
+    sg.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
+    sc.add(new T3.Mesh(sg, new T3.MeshBasicMaterial({ vertexColors: true, side: T3.BackSide })));
+    [[6, 6, 2, '#ffffff', 3], [-7, 4, -3, '#9fdcff', 2], [2, 7, -6, '#ffd2a8', 2.5]].forEach(function (q) {
+      var m = new T3.Mesh(new T3.PlaneGeometry(q[4], q[4] * 0.6), new T3.MeshBasicMaterial({ color: q[3], side: T3.DoubleSide }));
+      m.position.set(q[0], q[1], q[2]); m.lookAt(0, 0, 0); sc.add(m);
+    });
+    var env = pm.fromScene(sc, 0.03).texture; pm.dispose(); sg.dispose();
+    return env;
+  }
+
+  // brilho (bloom) nas luzes, só na qualidade alta
+  function ensureComposer() {
+    var FX = window.THREE_FX;
+    if (R.composer || !FX || G.quality === 'leve' || R.noFx) return R.composer;
+    try {
+      var w = R.W || innerWidth, h = R.H || innerHeight;
+      R.composer = new FX.EffectComposer(renderer);
+      R.composer.setPixelRatio(R.pixelRatio);
+      R.composer.setSize(w, h);
+      R.rpass = new FX.RenderPass(scene, camera); R.composer.addPass(R.rpass);
+      R.bloom = new FX.UnrealBloomPass(new T3.Vector2(w, h), 0.42, 0.5, 0.93); R.composer.addPass(R.bloom);
+      R.composer.addPass(new FX.OutputPass());
+    } catch (e) { R.composer = null; R.noFx = true; }
+    return R.composer;
+  }
 
   // ---------------- câmera ----------------
   var view = G.view = { x: 0, y: 0, d: 15, pitch: 0.95 };
@@ -624,6 +660,8 @@ G.whenThree = function (cb) {
     var sz = view.d * 1.25;
     var cam = sun.shadow.camera; cam.left = -sz; cam.right = sz; cam.top = sz; cam.bottom = -sz; cam.near = 1; cam.far = 80; cam.updateProjectionMatrix();
     renderer.toneMappingExposure = 0.95 - dark * 0.1;
+    scene.environmentIntensity = 0.85 - dark * 0.5;
+    if (R.bloom) R.bloom.strength = 0.38 + dark * 0.3;
   }
 
   // ---------------- névoa (textura) ----------------
@@ -651,13 +689,14 @@ G.whenThree = function (cb) {
     lreqs.sort(function (a, b) { return ((b.prio || 0) * 10 + b.i) - ((a.prio || 0) * 10 + a.i); });
     for (var li = 0; li < lpool.length; li++) { var q = lreqs[li], L = lpool[li]; if (q && q.i > 0.01) { L.color.copy(q.c); L.intensity = q.i; L.distance = q.d; L.position.copy(q.p); } else L.intensity = 0; }
     lreqs = [];
-    renderer.render(scene, camera);
+    var cp = ensureComposer();
+    if (cp) { R.rpass.scene = scene; R.rpass.camera = camera; cp.render(dt); } else renderer.render(scene, camera);
   };
 
   // ícones das unidades para a barra de produção
   R.icon = function (canvas, type, f) {
     if (!renderer || !models[type]) return;
-    var sz = 96, rt = new T3.WebGLRenderTarget(sz, sz), sc = new T3.Scene();
+    var sz = 112, rt = new T3.WebGLRenderTarget(sz, sz), sc = new T3.Scene(); sc.environment = R.env; sc.environmentIntensity = 0.9;
     sc.add(new T3.HemisphereLight('#ffffff', '#553322', 1.4));
     var dl = new T3.DirectionalLight('#ffffff', 2.4); dl.position.set(2, 4, 3); sc.add(dl);
     var md = models[type], g = new T3.Group(), alien = G.FACTIONS[f].kind === 'alien';

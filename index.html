@@ -96,6 +96,76 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:600px){#hObj{display:none}#top{gap:5px}.chip{padding:3px 7px;font-size:13px}#mini{width:104px;height:104px}#toasts{top:calc(max(6px,env(safe-area-inset-top)) + 156px)}}
 @media (max-height:460px){#mini{width:96px;height:96px}.ub{width:64px;height:54px}.ub canvas{width:30px;height:30px}.cb{height:40px}.chip{padding:2px 8px;font-size:13px}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}.big{transition:none}}
+/* ---------- HUD estilo painel militar ---------- */
+.ico{width:18px;height:18px;display:block;flex:none}
+:root{--pan:linear-gradient(180deg,rgba(34,36,38,.92),rgba(16,17,19,.92));--edge:rgba(255,196,120,.22);--amber:#ffb347}
+.cut{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.res{display:flex;gap:2px;pointer-events:auto;background:var(--pan);border:1px solid var(--edge);border-radius:12px;padding:3px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.rs{position:relative;display:flex;align-items:center;gap:6px;padding:4px 10px 6px 8px;border-radius:9px;overflow:hidden;min-height:34px}
+.rs+.rs{border-left:1px solid rgba(255,255,255,.06)}
+.ri{color:var(--amber)}.rs.cr .ri{color:#ffd27a}
+.rt{display:flex;align-items:baseline;gap:2px;white-space:nowrap}.rt b{font-size:16px;font-variant-numeric:tabular-nums}.rt small{color:var(--mut);font-size:12px}
+.rs em{font-style:normal;font-size:11px;color:#8fe39f;background:rgba(80,200,110,.12);border-radius:6px;padding:0 5px}
+.rs .fill{position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:rgba(255,255,255,.08)}
+.rs .fill::after{content:"";position:absolute;inset:0;width:var(--p,0%);border-radius:2px;background:linear-gradient(90deg,#ffb347,#ffe08a);transition:width .3s}
+.rs .fill.full::after{background:linear-gradient(90deg,#ff5a4a,#ff9a6a)}
+.clk.good .ri,.clk.good b{color:#7dff9a}.clk.bad .ri,.clk.bad b{color:#ff9a7a}
+.obj{pointer-events:auto;background:var(--pan);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+.ib{pointer-events:auto;width:42px;height:42px;display:grid;place-items:center;background:var(--pan);border:1px solid var(--edge);border-radius:12px;color:var(--ink)}
+.ib .ico{width:20px;height:20px}
+#mini{top:calc(max(6px,env(safe-area-inset-top)) + 54px);border:1px solid var(--edge);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#coach{left:max(8px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 54px);max-width:min(420px,calc(100vw - 160px));display:flex;align-items:flex-start;gap:8px;padding:9px 8px 9px 11px;background:linear-gradient(180deg,rgba(60,40,18,.94),rgba(30,20,10,.94));border:1px solid rgba(255,179,71,.5);border-radius:12px;font-size:14px;line-height:1.3;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:cin .35s ease-out}
+#coach .ci{color:var(--amber);margin-top:1px}
+#coach button{width:26px;height:26px;display:grid;place-items:center;color:var(--mut);margin:-3px 0 0 2px;border-radius:8px}
+#coach button .ico{width:14px;height:14px}
+@keyframes cin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+#bottom{gap:7px}
+.dock{display:flex;gap:6px;align-items:stretch;pointer-events:auto}
+.tabs{display:flex;flex-direction:column;gap:4px;flex:none}
+.tabs button{flex:1;display:flex;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-radius:10px;background:var(--pan);border:1px solid var(--edge);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.tabs button.on{color:#1a0d04;background:linear-gradient(180deg,#ffc36a,#f08a2c);border-color:transparent}
+.ub{width:84px;height:84px;border-radius:12px;background:var(--pan);border:1px solid var(--edge);justify-content:flex-end;padding:4px 3px 5px;transition:transform .1s,border-color .1s}
+.ub:hover{border-color:rgba(255,196,120,.6)}.ub:active{transform:scale(.96)}
+.ub canvas{top:2px;width:54px;height:54px}
+.ub .n{font-size:11px;font-weight:600}
+.ub .c{display:flex;align-items:center;gap:1px;font-size:11px;font-weight:700;color:#ffd27a}
+.ub .c .ico{width:11px;height:11px}
+.ub .need{font-size:10px;line-height:1.1;color:#ffb7a0;position:relative;text-align:center}
+.ub .lk{top:4px;left:4px;color:#ffb7a0;font-size:0}.ub .lk .ico{width:14px;height:14px}
+.ub.off canvas{filter:grayscale(.85) brightness(.7)}
+.ub.locked{opacity:.75}
+.ub .q{top:4px;right:4px;min-width:18px;text-align:center;background:var(--amber)}
+.ub .pg{height:4px;background:linear-gradient(90deg,#5dff8f,#c8ff7a)}
+.ub .key{position:absolute;bottom:4px;right:5px;font-size:9px;color:rgba(255,255,255,.35)}
+.cb{display:flex;align-items:center;gap:7px;min-width:0;height:44px;padding:0 13px;border-radius:12px;background:var(--pan);border:1px solid var(--edge);font-weight:600;font-size:13px;white-space:nowrap}
+.cb .ico{width:17px;height:17px;color:var(--amber)}
+.cb.on{background:linear-gradient(180deg,#ffc36a,#f08a2c);color:#1a0d04}.cb.on .ico{color:#1a0d04}
+.cb.off{opacity:.5}
+.cb.up{border-color:rgba(125,255,154,.55)}.cb.up .ico{color:#7dff9a}
+#selcard{pointer-events:auto;display:flex;align-items:center;gap:10px;width:min(320px,100%);padding:6px 12px 6px 6px;background:var(--pan);border:1px solid var(--edge);border-radius:12px}
+#selcard canvas{width:52px;height:52px;border-radius:9px;background:radial-gradient(circle at 50% 40%,rgba(255,179,71,.18),rgba(0,0,0,.2));flex:none}
+#selcard .sc{flex:1;display:flex;flex-direction:column;gap:3px}
+#selcard b{font-size:14px}#selcard small{color:var(--mut);font-size:11.5px;line-height:1.25}
+.hpb{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.hpb i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4fe07a,#b4ff7a);transition:width .2s}
+.hpb i.mid{background:linear-gradient(90deg,#ffc04a,#ffe07a)}.hpb i.low{background:linear-gradient(90deg,#ff4a3a,#ff8a5a)}
+#selinfo{font-size:13px;color:#ffe0b0}
+.toast{background:var(--pan);border:1px solid rgba(255,179,71,.55);border-radius:12px;padding:8px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+@media (max-width:600px){.rs{padding:3px 7px 6px 6px;gap:4px}.rt b{font-size:14px}.rs em,.rt small{display:none}.obj{display:none}.ib{width:38px;height:38px}#coach{max-width:calc(100vw - 130px);font-size:13px}.ub{width:72px;height:74px}.ub canvas{width:44px;height:44px}.tabs button{padding:0 7px;font-size:0;gap:0}.tabs button .ico{width:20px;height:20px}.cb{padding:0 10px;height:42px}.cb span.l{display:none}}
+@media (max-height:460px){.ub{width:66px;height:62px}.ub canvas{width:36px;height:36px}.ub .n{display:none}.cb{height:38px}.tabs button{min-height:30px}#selcard{display:none!important}}
+/* ---------- menu moderno ---------- */
+.tag{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(255,179,71,.35);border-radius:999px;padding:4px 12px;margin-bottom:12px;background:rgba(20,12,8,.6)}
+.title{background:linear-gradient(180deg,#fff4e6 10%,#ffb36a 55%,#e0542a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 30px rgba(255,90,30,.45));text-transform:uppercase;letter-spacing:.03em}
+.menu-btns{width:min(420px,100%);gap:10px}
+.big{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;padding:12px 16px 12px 12px;background:var(--pan);border:1px solid var(--edge);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.big .bi{grid-row:1/3;width:44px;height:44px;border-radius:11px;display:grid;place-items:center;background:rgba(255,179,71,.12);color:var(--amber)}
+.big .bi .ico{width:22px;height:22px}
+.big b{font-size:17px}.big span:not(.bi){font-size:12.5px}
+.big.primary{background:linear-gradient(135deg,#ffb04a,#e0542a);border-color:transparent;color:#1d0c04}
+.big.primary .bi{background:rgba(0,0,0,.15);color:#1d0c04}.big.primary span:not(.bi){color:#3d1a08}
+.big:hover{border-color:rgba(255,179,71,.6);transform:translateY(-2px)}
+.card{background:linear-gradient(180deg,#1f1d1c,#141211);border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.opt{background:#1d1a18;border-color:rgba(255,255,255,.08)}.opt.sel{background:rgba(255,179,71,.12);border-color:var(--amber)}
+.go{background:linear-gradient(180deg,#ffc36a,#f08a2c);color:#1a0d04}
 .acct{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:1px solid var(--line);background:var(--glass);border-radius:999px;min-height:44px;z-index:2}
 .av{width:32px;height:32px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#3a1a10;font-weight:700;object-fit:cover}
 .av.g{background:#fff;color:#4285f4}
@@ -122,14 +192,15 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 <section id="menu" class="screen on">
   <button id="acctBtn" class="acct" hidden><span id="acctPic"></span><span id="acctName">Entrar com Google</span></button>
+  <div class="tag">Estratégia em tempo real</div>
   <h1 class="title">Fronteira Rubra</h1>
   <p class="sub">Humanos e alienígenas disputam as fendas de éter de um planeta vermelho. Construa, expanda e domine — de dia ou de noite.</p>
   <div class="menu-btns">
-    <button class="big primary" data-go="camp"><b>Campanha</b><span>3 missões com objetivos diferentes</span></button>
-    <button class="big" data-go="skir"><b>Contra o computador</b><span>Partida livre, escolha a dificuldade</span></button>
-    <button class="big" id="friendsBtn" hidden><b>Amigos</b><span>Convide pelo link</span></button>
-    <button class="big" data-go="online"><b>Online com amigo</b><span>Crie uma sala e mande o link</span></button>
-    <button class="big" data-go="help"><b>Como jogar</b><span>Controles e dicas</span></button>
+    <button class="big primary" data-go="camp"><span class="bi" data-ico="camp"></span><b>Campanha</b><span>3 missões com objetivos diferentes</span></button>
+    <button class="big" data-go="skir"><span class="bi" data-ico="cpu"></span><b>Contra o computador</b><span>Partida livre, escolha a dificuldade</span></button>
+    <button class="big" id="friendsBtn" hidden><span class="bi" data-ico="friends"></span><b>Amigos</b><span>Convide pelo link</span></button>
+    <button class="big" data-go="online"><span class="bi" data-ico="globe"></span><b>Online com amigo</b><span>Crie uma sala e mande o link</span></button>
+    <button class="big" data-go="help"><span class="bi" data-ico="help"></span><b>Como jogar</b><span>Controles e dicas</span></button>
   </div>
 </section>
 
@@ -256,21 +327,28 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <section id="game" class="screen">
   <canvas id="cv"></canvas>
   <div id="top" class="hud">
-    <span class="chip cr" id="hCr">0</span>
-    <span class="chip" id="hPop">0/40</span>
-    <span class="chip" id="hClock">Dia</span>
-    <span class="chip obj" id="hObj"></span>
+    <div class="res">
+      <div class="rs cr" title="Energia: gasta para treinar e construir. Os extratores nas fendas geram mais."><span class="ri" data-ico="bolt"></span><span class="rt"><b id="hCr">0</b><small id="hCap"></small></span><em id="hRate"></em><i class="fill" id="hCrBar"></i></div>
+      <div class="rs" title="Unidades / limite. Construa Usinas para aumentar o limite."><span class="ri" data-ico="pop"></span><span class="rt"><b id="hPop">0</b></span><i class="fill" id="hPopBar"></i></div>
+      <div class="rs clk" title="Ciclo de dia e noite. Verde: sua facção está mais forte agora."><span class="ri" id="hClockI"></span><span class="rt"><b id="hClock">0:00</b></span></div>
+    </div>
+    <span class="obj" id="hObj"></span>
     <span class="sp"></span>
-    <button class="chip" id="mute" aria-label="Som">Som</button>
-    <button class="chip" id="pause" aria-label="Menu">II</button>
+    <button class="ib" id="mute" aria-label="Som"></button>
+    <button class="ib" id="pause" aria-label="Menu"></button>
   </div>
+  <div id="coach" class="hud" hidden><span class="ci" data-ico="info"></span><span id="coachT"></span><button id="coachX" aria-label="Fechar dica"></button></div>
   <canvas id="mini" width="128" height="128"></canvas>
   <div id="toasts"></div>
   <div id="boxsel" hidden></div>
   <div id="bottom" class="hud">
+    <div id="selcard" hidden><canvas id="selPic" width="112" height="112"></canvas><div class="sc"><b id="selName"></b><div class="hpb"><i id="selHp"></i></div><small id="selSub"></small></div></div>
     <div id="selinfo"></div>
     <div class="bar" id="cmdBar"></div>
-    <div class="bar" id="buildBar"></div>
+    <div class="dock">
+      <div class="tabs"><button data-tab="u"><span data-ico="units"></span>Unidades</button><button data-tab="b"><span data-ico="base"></span>Módulos</button></div>
+      <div class="bar" id="buildBar"></div>
+    </div>
   </div>
 </section>
 
@@ -296,6 +374,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   </div>
 </div>
 
+<script src="js/icons.js"></script>
 <script src="js/data.js"></script>
 <script src="js/map.js"></script>
 <script src="js/sim.js"></script>
@@ -307,7 +386,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="js/main.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/social.js"></script>
-<script type="module">import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"; window.THREE = THREE; window.dispatchEvent(new Event("three-ready"));</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three"; window.THREE = THREE; window.dispatchEvent(new Event("three-ready"));
+Promise.all(["postprocessing/EffectComposer.js", "postprocessing/RenderPass.js", "postprocessing/UnrealBloomPass.js", "postprocessing/OutputPass.js"].map(function (p) { return import("three/addons/" + p); }))
+  .then(function (m) { window.THREE_FX = { EffectComposer: m[0].EffectComposer, RenderPass: m[1].RenderPass, UnrealBloomPass: m[2].UnrealBloomPass, OutputPass: m[3].OutputPass }; })
+  .catch(function () { });
+</script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
 </body>
 </html>
