@@ -102,13 +102,69 @@ G.Voice = {
   },
   say: function (text, f, prio) {
     if (!G.Snd.on || !window.speechSynthesis) return;
-    var alien = G.FACTIONS[f] && G.FACTIONS[f].kind === 'alien';
+    var alien = G.FACTIONS[f] && G.FACTIONS[f].kind === 'alien', self = this;
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'pt-BR'; var v = this.pick(); if (v) u.voice = v;
-    u.pitch = alien ? 0.2 : 1.0; u.rate = alien ? 0.85 : 1.12; u.volume = 0.9;
+    // humanos: voz de rádio/robô (tom fixo e mais grave, ritmo marcado); alienígenas: bem grave e arrastada
+    u.pitch = alien ? 0.05 : 0.55; u.rate = alien ? 0.78 : 1.0; u.volume = 0.9;
     if (prio) speechSynthesis.cancel(); else if (speechSynthesis.speaking) return;
+    var kind = alien ? 'alien' : 'robo', layer = null, t0 = 0;
+    u.onstart = function () { t0 = performance.now(); self.fxEdge(kind, true); layer = self.fxLayer(kind, 0.4 + text.length * 0.09); };
+    u.onboundary = function () { self.fxWord(kind); };
+    u.onend = u.onerror = function () { if (layer) layer.stop(); layer = null; if (t0) self.fxEdge(kind, false); t0 = 0; };
     speechSynthesis.speak(u);
   },
+  // O navegador não deixa passar a voz sintetizada por filtros de áudio, então o efeito é uma camada sonora tocada junto:
+  // robô = clique de rádio, chiado e zumbido metálico com bipes nas sílabas; alien = rosnado grave borbulhante e estalos.
+  fxEdge: function (kind, start) {
+    var S = G.Snd, c = S.ctx; if (!S.on || !c) return;
+    var t = c.currentTime, g = c.createGain(); g.connect(S.master);
+    if (kind === 'robo') {
+      var o = c.createOscillator(); o.type = 'square'; o.frequency.value = start ? 1650 : 1100;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(g); o.start(t); o.stop(t + 0.08);
+    }
+    var n = c.createBufferSource(); n.buffer = S.noise || (S.noise = this.mkNoise(c)); var bp = c.createBiquadFilter();
+    bp.type = kind === 'robo' ? 'bandpass' : 'lowpass'; bp.frequency.value = kind === 'robo' ? 2400 : 500;
+    var g2 = c.createGain(); g2.gain.setValueAtTime(kind === 'robo' ? 0.12 : 0.18, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'robo' ? 0.09 : 0.35));
+    n.connect(bp); bp.connect(g2); g2.connect(S.master); n.start(t); n.stop(t + 0.4);
+  },
+  fxLayer: function (kind, dur) {
+    var S = G.Snd, c = S.ctx; if (!S.on || !c) return null;
+    var t = c.currentTime, out = c.createGain(), nodes = [];
+    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(1, t + 0.05); out.connect(S.master);
+    function osc(type, f) { var o = c.createOscillator(); o.type = type; o.frequency.value = f; nodes.push(o); return o; }
+    if (kind === 'robo') {
+      var buzz = osc('sawtooth', 92), bf = c.createBiquadFilter(), bg = c.createGain(); bf.type = 'bandpass'; bf.frequency.value = 900; bf.Q.value = 3; bg.gain.value = 0.035;
+      buzz.connect(bf); bf.connect(bg); bg.connect(out);
+      var hiss = c.createBufferSource(); hiss.buffer = S.noise || (S.noise = this.mkNoise(c)); hiss.loop = true; nodes.push(hiss);
+      var hf = c.createBiquadFilter(), hg = c.createGain(); hf.type = 'highpass'; hf.frequency.value = 3200; hg.gain.value = 0.025; hiss.connect(hf); hf.connect(hg); hg.connect(out);
+    } else {
+      var gr = osc('sawtooth', 46), gf = c.createBiquadFilter(), gg = c.createGain(), lfo = osc('sine', 7.5), lg = c.createGain();
+      gf.type = 'lowpass'; gf.frequency.value = 260; gg.gain.value = 0.06; lg.gain.value = 0.05;
+      lfo.connect(lg); lg.connect(gg.gain); gr.connect(gf); gf.connect(gg); gg.connect(out);
+      var sub = osc('sine', 31), sg = c.createGain(); sg.gain.value = 0.05; sub.connect(sg); sg.connect(out);
+    }
+    nodes.forEach(function (n) { n.start(t); n.stop(t + dur + 4); });
+    var done = false;
+    function stop() { if (done) return; done = true; var e = c.currentTime; out.gain.cancelScheduledValues(e); out.gain.setValueAtTime(out.gain.value || 0.5, e); out.gain.exponentialRampToValueAtTime(0.0001, e + 0.12); nodes.forEach(function (n) { try { n.stop(e + 0.15); } catch (x) { } }); }
+    setTimeout(stop, (dur + 3) * 1000);
+    return { stop: stop };
+  },
+  fxWord: function (kind) {
+    var S = G.Snd, c = S.ctx; if (!S.on || !c) return;
+    var t = c.currentTime, g = c.createGain(); g.connect(S.master);
+    if (kind === 'robo') {
+      var o = c.createOscillator(); o.type = 'square'; o.frequency.value = 600 + Math.random() * 900;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.03, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+      o.connect(g); o.start(t); o.stop(t + 0.05);
+    } else {
+      var n = c.createBufferSource(); n.buffer = S.noise || (S.noise = this.mkNoise(c)); var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 2200; f.Q.value = 8;
+      g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      n.connect(f); f.connect(g); n.start(t, Math.random()); n.stop(t + 0.06);
+    }
+  },
+  mkNoise: function (c) { var b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; },
   ack: function (f, kind) {
     var now = performance.now(); if (now - this.last < (kind === 'ready' ? 2500 : 1300)) return; this.last = now;
     var L = this.LINES[G.FACTIONS[f].kind === 'alien' ? 'alien' : 'humano'][kind]; if (!L) return;

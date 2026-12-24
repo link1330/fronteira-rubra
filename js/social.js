@@ -7,8 +7,8 @@ var G = window.G || (window.G = {});
   var $ = function (id) { return document.getElementById(id); };
   var SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
   var ONLINE_MS = 150000; // visto há menos de 2,5 min = online
-  var So = G.Social = { user: null, prof: null, friends: {}, admin: false, ready: false };
-  var db = null, auth = null, unsub = [], fUnsub = {}, beat = null, pendingFriend = null, seenInv = {};
+  var So = G.Social = { user: null, prof: null, friends: {}, admin: false, ready: false, access: null, why: 'loading' };
+  var db = null, auth = null, unsub = [], fUnsub = {}, beat = null, pendingFriend = null, pendingCode = null, seenInv = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function load(src) { return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
@@ -20,23 +20,55 @@ var G = window.G || (window.G = {});
 
   // convite de amizade pelo link (#amigo-UID): guarda para depois do login
   function readFriendHash() {
+    var c = /^#convite-([a-z0-9]{6,16})\.([A-Za-z0-9]{10,64})$/.exec(location.hash);
+    if (c) { pendingCode = { code: c[1], by: c[2] }; try { sessionStorage.setItem('fr-code', JSON.stringify(pendingCode)); } catch (e) { } history.replaceState(null, '', location.pathname + location.search); return; }
     var m = /^#amigo-([A-Za-z0-9]{10,64})$/.exec(location.hash);
     if (!m) return;
     pendingFriend = m[1];
     history.replaceState(null, '', location.pathname + location.search);
   }
+  try { if (!pendingCode) pendingCode = JSON.parse(sessionStorage.getItem('fr-code') || 'null'); } catch (e) { }
   readFriendHash();
-  addEventListener('hashchange', function () { readFriendHash(); if (pendingFriend) handlePendingFriend(); });
+  addEventListener('hashchange', function () { readFriendHash(); if (pendingFriend && So.access) handlePendingFriend(); if (pendingCode && So.user && !So.access) resolveAccess(); });
 
-  if (!cfg || !cfg.apiKey) { // contas desligadas
+  if (!cfg || !cfg.apiKey) { // contas desligadas (desenvolvimento): joga livre
     var b = $('acctBtn'); if (b) b.hidden = true;
+    So.access = true; So.why = '';
     return;
   }
+  So.canPlay = function () { return So.access === true; };
+
+  // ---------------- portão: só joga quem entrou com Google e tem convite ----------------
+  function setAccess(v, why) {
+    So.access = v; So.why = why || '';
+    paintGate(); paintAcct();
+    if (v && G.App && G.App.onAccess) G.App.onAccess();
+  }
+  function paintGate() {
+    var g = $('gate'), why = So.access ? '' : So.why, menu = $('menu');
+    menu.classList.toggle('locked', !So.access); g.hidden = !!So.access;
+    if (So.access) return;
+    var T = {
+      loading: ['Verificando seu acesso…', ''],
+      login: pendingCode ? ['Você recebeu um convite!', 'Entre com sua conta Google para aceitar o convite e começar a jogar.'] : ['Jogo só para convidados', 'Entre com sua conta Google. Se você recebeu um link de convite, abra o link primeiro.'],
+      noinvite: ['Sua conta ainda não foi liberada', 'Peça ao administrador um link de convite e abra o link neste aparelho. Conta: ' + ((So.user && So.user.email) || '')],
+      badcode: ['Esse convite não vale mais', 'O link foi desativado. Peça um novo link de convite ao administrador.'],
+      banned: ['Conta bloqueada', 'Esta conta foi bloqueada pelo administrador.'],
+      error: ['Não deu para verificar o acesso', 'Verifique a internet e tente de novo.']
+    }[why] || ['Verificando seu acesso…', ''];
+    $('gateT').textContent = T[0]; $('gateS').textContent = T[1];
+    $('gateIn').hidden = why !== 'login'; $('gateRetry').hidden = why !== 'error';
+    $('gateOut').hidden = ['noinvite', 'badcode', 'banned'].indexOf(why) < 0;
+  }
+  $('gateIn').onclick = function () { So.login(); };
+  $('gateOut').onclick = function () { So.logout(); setTimeout(So.login, 300); };
+  $('gateRetry').onclick = function () { location.reload(); };
+  paintGate();
 
   load(SDK + 'firebase-app-compat.js')
     .then(function () { return Promise.all([load(SDK + 'firebase-auth-compat.js'), load(SDK + 'firebase-firestore-compat.js')]); })
     .then(start)
-    .catch(function () { $('acctName').textContent = 'Contas indisponíveis'; });
+    .catch(function () { $('acctName').textContent = 'Contas indisponíveis'; setAccess(false, 'error'); });
 
   function start() {
     firebase.initializeApp(cfg);
@@ -68,21 +100,49 @@ var G = window.G || (window.G = {});
   function showAcctMsg(t) { var s = $('acctMsg'); s.hidden = !t; s.textContent = t || ''; panel('pAcct', 1); }
 
   function onLogin(u) {
-    So.user = u;
+    So.user = u; setAccess(false, 'loading');
     var ref = db.collection('users').doc(u.uid);
     db.collection('bans').doc(u.uid).get().then(function (b) {
-      if (b.exists) { showAcctMsg('Esta conta foi bloqueada pelo administrador.'); So.logout(); return; }
+      if (b.exists) { So.prof = { name: u.displayName || 'Jogador', photo: u.photoURL || '' }; setAccess(false, 'banned'); return; }
       var prof = { name: u.displayName || 'Jogador', photo: u.photoURL || '', lastSeen: now(), status: 'menu' };
       return ref.set(prof, { merge: true }).then(function () {
         ref.collection('private').doc('info').set({ email: u.email || '', since: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-        So.prof = prof; paintAcct();
-        listenFriends(); listenInvites(); startBeat(); checkAdmin();
-        handlePendingFriend();
+        So.prof = prof; paintAcct(); startBeat();
+        return resolveAccess();
       });
-    }).catch(function (e) { showAcctMsg('Erro ao carregar sua conta (' + (e.code || e.message) + ').'); });
+    }).catch(function (e) { setAccess(false, 'error'); showAcctMsg('Erro ao carregar sua conta (' + (e.code || e.message) + ').'); });
+  }
+  // administrador entra sempre; os outros precisam do documento allowed/{uid}, criado ao abrir um convite válido
+  function resolveAccess() {
+    var uid = So.user.uid;
+    return db.collection('admin').doc('cfg').get().then(function () { return true; }, function () { return false; }).then(function (adm) {
+      So.admin = adm;
+      if (adm) return granted();
+      return db.collection('allowed').doc(uid).get().then(function (d) {
+        if (d.exists) return granted();
+        if (pendingCode) return redeem();
+        setAccess(false, 'noinvite');
+      });
+    }).catch(function () { setAccess(false, 'error'); });
+  }
+  function redeem() {
+    var pc = pendingCode; pendingCode = null; try { sessionStorage.removeItem('fr-code'); } catch (e) { }
+    return db.collection('allowed').doc(So.user.uid).set({ code: pc.code, by: pc.by, t: now(), name: So.prof.name }).then(function () {
+      toast('Convite aceito! Bem-vindo ao Fronteira Rubra.');
+      granted(pc.by);
+    }, function () { setAccess(false, 'badcode'); });
+  }
+  var listening = false;
+  function granted(friendWith) {
+    if (pendingCode && !friendWith) { friendWith = pendingCode.by; pendingCode = null; try { sessionStorage.removeItem('fr-code'); } catch (e) { } }
+    setAccess(true);
+    if (!listening) { listening = true; listenFriends(); listenInvites(); }
+    if (friendWith && friendWith !== So.user.uid && !So.friends[friendWith]) addFriend(friendWith, 'O administrador', true);
+    handlePendingFriend(); loadMyStats();
   }
 
   function onLogout() {
+    listening = false; setAccess(false, 'login');
     unsub.forEach(function (f) { f(); }); unsub = [];
     for (var k in fUnsub) fUnsub[k](); fUnsub = {}; So.friends = {};
     clearInterval(beat); So.user = So.prof = null; So.admin = false;
@@ -105,7 +165,7 @@ var G = window.G || (window.G = {});
 
   // ---------------- amigos ----------------
   function handlePendingFriend() {
-    if (!pendingFriend) return;
+    if (!pendingFriend || (So.user && !So.access)) return;
     if (!So.user) { showAcctMsg('Entre com sua conta Google para aceitar o convite de amizade.'); return; }
     var fid = pendingFriend; pendingFriend = null;
     if (fid === So.user.uid) { openFriends(); toast('Esse é o seu próprio link de convite. Mande para um amigo!'); return; }
@@ -115,11 +175,11 @@ var G = window.G || (window.G = {});
       confirmBox('Adicionar <b>' + esc(p.name) + '</b> como amigo?', 'Adicionar', function () { addFriend(fid, p.name); });
     });
   }
-  function addFriend(fid, name) {
+  function addFriend(fid, name, quiet) {
     var me = So.user.uid, t = now(), batch = db.batch();
     batch.set(db.collection('users').doc(me).collection('friends').doc(fid), { since: t });
     batch.set(db.collection('users').doc(fid).collection('friends').doc(me), { since: t });
-    batch.commit().then(function () { toast(name + ' agora é seu amigo!'); openFriends(); }).catch(function (e) { toast('Não deu para adicionar (' + (e.code || '') + ').'); });
+    batch.commit().then(function () { if (!quiet) { toast(name + ' agora é seu amigo!'); openFriends(); } }).catch(function (e) { if (!quiet) toast('Não deu para adicionar (' + (e.code || '') + ').'); });
   }
   So.removeFriend = function (fid) {
     var f = So.friends[fid]; if (!f) return;
@@ -168,6 +228,7 @@ var G = window.G || (window.G = {});
         if (seenInv[id]) return; seenInv[id] = 1;
         if (!d.t || now() - d.t > 120000) { ch.doc.ref.delete().catch(function () { }); return; }
         if (G.App && G.App.S) { ch.doc.ref.delete().catch(function () { }); return; } // já está jogando
+        if (!So.access) { ch.doc.ref.delete().catch(function () { }); return; }
         G.Snd && G.Snd.init && G.Snd.init(); G.Snd && G.Snd.play && G.Snd.play('alert');
         confirmBox('<b>' + esc(d.fromName) + '</b> está te chamando para jogar!', 'Aceitar e jogar', function () {
           ch.doc.ref.delete().catch(function () { });
@@ -178,38 +239,150 @@ var G = window.G || (window.G = {});
     }, function () { }));
   }
 
-  // ---------------- administrador ----------------
-  function checkAdmin() {
-    db.collection('admin').doc('cfg').get().then(function () { So.admin = true; paintAcct(); }).catch(function () { So.admin = false; });
+  // ---------------- resumo das partidas ----------------
+  // chamado pelo jogo no fim de cada partida: guarda a partida e soma no resumo do jogador
+  So.record = function (g) {
+    if (!So.user || !So.access || !db) return;
+    var uid = So.user.uid, inc = firebase.firestore.FieldValue.increment;
+    var res = g.won === true ? 'win' : g.won === false ? 'loss' : 'left';
+    var game = { t: now(), res: res, mode: g.mode, online: !!g.online, players: g.players || 2, teams: !!g.teams, fac: g.fac || '', min: g.min || 0, kills: g.kills || 0, lost: g.lost || 0, vs: (g.vs || []).slice(0, 3).join(', ').slice(0, 120) };
+    db.collection('users').doc(uid).collection('games').add(game).catch(function () { });
+    var up = { name: So.prof.name, photo: So.prof.photo || '', games: inc(1), minutes: inc(game.min), kills: inc(game.kills), lost: inc(game.lost), last: game.t, lastRes: res };
+    if (res === 'win') up.wins = inc(1); else if (res === 'loss') up.losses = inc(1); else up.left = inc(1);
+    if (game.online) { up.online = inc(1); if (res === 'win') up.onWins = inc(1); }
+    db.collection('stats').doc(uid).set(up, { merge: true }).then(loadMyStats).catch(function () { });
+  };
+  function statLine(st) {
+    if (!st || !st.games) return 'Nenhuma partida ainda';
+    var h = Math.floor((st.minutes || 0) / 60), m = (st.minutes || 0) % 60;
+    return st.games + (st.games === 1 ? ' partida' : ' partidas') + ' · ' + (st.wins || 0) + ' vitórias · ' + (st.losses || 0) + ' derrotas · ' + (h ? h + ' h ' : '') + m + ' min jogados';
   }
+  function loadMyStats() {
+    if (!So.user) return;
+    db.collection('stats').doc(So.user.uid).get().then(function (d) {
+      var st = d.exists ? d.data() : {}, box = $('myStats');
+      var pct = st.games ? Math.round((st.wins || 0) / st.games * 100) : 0;
+      box.innerHTML = '<div><b>' + (st.games || 0) + '</b><small>partidas</small></div><div><b>' + (st.wins || 0) + '</b><small>vitórias</small></div><div><b>' + pct + '%</b><small>aproveit.</small></div><div><b>' + (st.kills || 0) + '</b><small>abates</small></div>';
+    }).catch(function () { });
+  }
+
+  // ---------------- administrador (aba no perfil) ----------------
+  var admFilter = 'all', admRows = [];
+  function newCode() { var a = 'abcdefghjkmnpqrstuvwxyz23456789', c = ''; for (var i = 0; i < 10; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
+  function codeLink(c) { return location.origin + location.pathname + '#convite-' + c + '.' + So.user.uid; }
+  function showCode(c) {
+    $('admCodeBox').hidden = false; $('admCode').value = codeLink(c);
+    $('admCodeWa').href = 'https://wa.me/?text=' + encodeURIComponent('Te convidei para o Fronteira Rubra! Abra este link e entre com sua conta Google: ' + codeLink(c));
+  }
+  $('admNewCode').onclick = function () {
+    var c = newCode();
+    db.collection('codes').doc(c).set({ on: true, by: So.user.uid, t: now() }).then(function () { showCode(c); loadCodes(); }).catch(function (e) { toast('Erro: ' + e.code); });
+  };
+  $('admCodeCopy').onclick = function () { var v = $('admCode').value; try { navigator.clipboard.writeText(v).then(function () { $('admCodeCopy').textContent = 'Copiado!'; setTimeout(function () { $('admCodeCopy').textContent = 'Copiar'; }, 1500); }); } catch (e) { $('admCode').select(); } };
+  function loadCodes() {
+    Promise.all([db.collection('codes').get(), db.collection('allowed').get()]).then(function (r) {
+      var used = {}; r[1].forEach(function (d) { var c = d.data().code; if (c) used[c] = (used[c] || 0) + 1; });
+      var list = []; r[0].forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
+      list.sort(function (a, b) { return b.t - a.t; });
+      var box = $('admCodes'); box.innerHTML = '';
+      list.slice(0, 6).forEach(function (c) {
+        var el = document.createElement('div'); el.className = 'fr';
+        el.innerHTML = '<div class="fi"><b>Convite ' + esc(c.id) + '</b><small>' + (c.on ? 'ativo' : 'desativado') + ' · usado por ' + (used[c.id] || 0) + ' · ' + new Date(c.t).toLocaleDateString('pt-BR') + '</small></div>';
+        if (c.on) { var cp = document.createElement('button'); cp.className = 'fbtn'; cp.textContent = 'Link'; cp.onclick = function () { showCode(c.id); }; el.appendChild(cp); }
+        var tg = document.createElement('button'); tg.className = 'fbtn' + (c.on ? ' warn' : ''); tg.textContent = c.on ? 'Desativar' : 'Ativar';
+        tg.onclick = function () { db.collection('codes').doc(c.id).set({ on: !c.on }, { merge: true }).then(loadCodes); };
+        el.appendChild(tg); box.appendChild(el);
+      });
+    }).catch(function () { });
+  }
+  document.querySelectorAll('[data-af]').forEach(function (b) { b.onclick = function () { admFilter = b.dataset.af; document.querySelectorAll('[data-af]').forEach(function (x) { x.classList.toggle('on', x === b); }); paintAdm(); }; });
   So.openAdmin = function () {
     if (!So.admin) return;
-    panel('pAdmin', 1);
-    var box = $('admList'); box.textContent = 'Carregando…';
-    Promise.all([db.collection('users').get(), db.collection('bans').get()]).then(function (r) {
-      var bans = {}; r[1].forEach(function (d) { bans[d.id] = 1; });
-      var rows = [];
-      r[0].forEach(function (d) { rows.push(Object.assign({ uid: d.id }, d.data())); });
-      rows.sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
-      $('admCount').textContent = rows.length + (rows.length === 1 ? ' jogador' : ' jogadores') + ' · ' + rows.filter(isOn).length + ' online agora';
-      box.innerHTML = '';
-      rows.forEach(function (p) {
-        var el = document.createElement('div'); el.className = 'fr';
-        el.innerHTML = avatar(p) + '<div class="fi"><b>' + esc(p.name) + (p.uid === So.user.uid ? ' (você)' : '') + '</b><small class="em">…</small><small>' + seenText(p) + '</small></div>';
-        if (p.uid !== So.user.uid) {
-          var bt = document.createElement('button'); bt.className = 'fbtn' + (bans[p.uid] ? '' : ' warn');
-          bt.textContent = bans[p.uid] ? 'Desbloquear' : 'Bloquear';
-          bt.onclick = function () {
-            var ref = db.collection('bans').doc(p.uid);
-            (bans[p.uid] ? ref.delete() : ref.set({ t: now(), by: So.user.uid })).then(So.openAdmin).catch(function (e) { toast('Erro: ' + e.code); });
-          };
-          el.appendChild(bt);
-        }
-        box.appendChild(el);
-        db.collection('users').doc(p.uid).collection('private').doc('info').get().then(function (i) { el.querySelector('.em').textContent = (i.exists && i.data().email) || ''; }).catch(function () { });
+    var box = $('admList'); box.textContent = 'Carregando…'; loadCodes();
+    Promise.all([db.collection('users').get(), db.collection('bans').get(), db.collection('allowed').get(), db.collection('stats').get()]).then(function (r) {
+      var bans = {}, ok = {}, st = {};
+      r[1].forEach(function (d) { bans[d.id] = 1; }); r[2].forEach(function (d) { ok[d.id] = d.data(); }); r[3].forEach(function (d) { st[d.id] = d.data(); });
+      admRows = [];
+      r[0].forEach(function (d) {
+        var p = Object.assign({ uid: d.id }, d.data()); p.st = st[d.id]; p.ban = !!bans[d.id]; p.ok = !!ok[d.id] || d.id === So.user.uid;
+        p.state = p.ban ? 'ban' : p.ok ? 'ok' : 'wait'; admRows.push(p);
       });
+      admRows.sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
+      var tot = admRows.reduce(function (n, p) { return n + ((p.st && p.st.games) || 0); }, 0);
+      $('admCount').textContent = admRows.length + (admRows.length === 1 ? ' jogador' : ' jogadores') + ' · ' + admRows.filter(isOn).length + ' online agora · ' + admRows.filter(function (p) { return p.state === 'wait'; }).length + ' aguardando liberação · ' + tot + ' partidas no total';
+      paintAdm();
     }).catch(function (e) { box.textContent = 'Erro: ' + (e.code || e.message); });
   };
+  function paintAdm() {
+    var box = $('admList'); box.innerHTML = '';
+    var CH = { ok: ['ok', 'Liberado'], wait: ['wait', 'Aguardando'], ban: ['ban', 'Bloqueado'] };
+    admRows.filter(function (p) { return admFilter === 'all' || p.state === admFilter; }).forEach(function (p) {
+      var me = p.uid === So.user.uid, el = document.createElement('div'); el.className = 'fr col';
+      var last = p.st && p.st.last ? ' · última: ' + ({ win: 'vitória', loss: 'derrota', left: 'saiu' }[p.st.lastRes] || '') + ' ' + new Date(p.st.last).toLocaleDateString('pt-BR') : '';
+      el.innerHTML = avatar(p) + '<div class="fi"><b>' + esc(p.name) + (me ? ' (você)' : '') + ' <span class="chip2 ' + CH[p.state][0] + '">' + (me ? 'Administrador' : CH[p.state][1]) + '</span></b><small class="em">…</small><small>' + seenText(p) + '</small><small class="sum">' + esc(statLine(p.st)) + last + '</small></div>';
+      var acts = document.createElement('div'); acts.className = 'acts';
+      function btn(t, cls, fn) { var b = document.createElement('button'); b.className = 'fbtn' + (cls ? ' ' + cls : ''); b.textContent = t; b.onclick = fn; acts.appendChild(b); }
+      btn('Partidas', '', function () { showGames(p, el); });
+      if (!me) {
+        if (p.state !== 'ban') btn(p.ok ? 'Tirar acesso' : 'Liberar', p.ok ? '' : 'go2', function () {
+          var ref = db.collection('allowed').doc(p.uid);
+          (p.ok ? ref.delete() : ref.set({ code: 'manual', by: So.user.uid, t: now(), name: p.name })).then(So.openAdmin).catch(function (e) { toast('Erro: ' + e.code); });
+        });
+        btn(p.ban ? 'Desbloquear' : 'Bloquear', p.ban ? '' : 'warn', function () {
+          var ref = db.collection('bans').doc(p.uid);
+          (p.ban ? ref.delete() : ref.set({ t: now(), by: So.user.uid })).then(So.openAdmin).catch(function (e) { toast('Erro: ' + e.code); });
+        });
+      }
+      el.appendChild(acts); box.appendChild(el);
+      db.collection('users').doc(p.uid).collection('private').doc('info').get().then(function (i) { el.querySelector('.em').textContent = (i.exists && i.data().email) || ''; }).catch(function () { });
+    });
+    if (!box.children.length) box.innerHTML = '<p class="mut">Ninguém aqui.</p>';
+  }
+  var MODE = { camp: 'Campanha', skir: 'Contra o computador', online: 'Online' };
+  function showGames(p, el) {
+    var g = el.querySelector('.games'); if (g) { g.remove(); return; }
+    g = document.createElement('div'); g.className = 'games'; g.textContent = 'Carregando…'; el.appendChild(g);
+    db.collection('users').doc(p.uid).collection('games').orderBy('t', 'desc').limit(12).get().then(function (qs) {
+      g.innerHTML = qs.empty ? 'Nenhuma partida registrada.' : '';
+      qs.forEach(function (d) {
+        var x = d.data(), r = document.createElement('div');
+        r.textContent = ({ win: '✔ Vitória', loss: '✖ Derrota', left: '— Saiu' }[x.res] || x.res) + ' · ' + (MODE[x.mode] || x.mode) + (x.online ? ' ' + (x.teams ? '2 contra 2' : x.players + ' jogadores') : '') +
+          ' · ' + (x.fac === 'nyx' ? 'Nyx' : 'Aurora') + ' · ' + x.min + ' min · ' + x.kills + ' abates' + (x.vs ? ' · com ' + x.vs : '') + ' · ' + new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        g.appendChild(r);
+      });
+    }).catch(function (e) { g.textContent = 'Erro: ' + (e.code || e.message); });
+  }
+  document.querySelectorAll('[data-at]').forEach(function (b) { b.onclick = function () {
+    document.querySelectorAll('[data-at]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    $('atMe').hidden = b.dataset.at !== 'me'; $('atAdm').hidden = b.dataset.at !== 'adm';
+    if (b.dataset.at === 'adm') So.openAdmin();
+  }; });
+
+  // ---------------- ranking entre amigos ----------------
+  var rankKind = 'on';
+  document.querySelectorAll('[data-rk]').forEach(function (b) { b.onclick = function () { rankKind = b.dataset.rk; document.querySelectorAll('[data-rk]').forEach(function (x) { x.classList.toggle('on', x === b); }); openRank(); }; });
+  function openRank() {
+    if (!So.user) return So.login();
+    panel('pRank', 1);
+    var ids = [So.user.uid].concat(Object.keys(So.friends)), box = $('rankList'); box.textContent = 'Carregando…';
+    Promise.all(ids.map(function (id) { return db.collection('stats').doc(id).get().then(function (d) { return { id: id, st: d.exists ? d.data() : {} }; }, function () { return { id: id, st: {} }; }); })).then(function (rows) {
+      rows.forEach(function (r) {
+        var p = r.id === So.user.uid ? So.prof : So.friends[r.id] || {};
+        r.name = p.name || r.st.name || '?'; r.photo = p.photo || r.st.photo || '';
+        r.w = rankKind === 'on' ? (r.st.onWins || 0) : (r.st.wins || 0); r.g = rankKind === 'on' ? (r.st.online || 0) : (r.st.games || 0);
+        r.pct = r.g ? r.w / r.g : 0;
+      });
+      rows.sort(function (a, b) { return (b.w - a.w) || (b.pct - a.pct) || (b.g - a.g) || String(a.name).localeCompare(b.name); });
+      box.innerHTML = '';
+      rows.forEach(function (r, i) {
+        var el = document.createElement('div'); el.className = 'fr' + (r.id === So.user.uid ? ' me' : '');
+        el.innerHTML = '<span class="pos p' + (i + 1) + '">' + (i + 1) + '</span>' + avatar(r) + '<div class="fi"><b>' + esc(r.name) + (r.id === So.user.uid ? ' (você)' : '') + '</b><small>' + r.g + (r.g === 1 ? ' partida' : ' partidas') + ' · ' + Math.round(r.pct * 100) + '% de vitórias</small></div><div class="sc"><b>' + r.w + '</b><small>vitórias</small></div>';
+        box.appendChild(el);
+      });
+      if (rows.length < 2) { var p = document.createElement('p'); p.className = 'mut'; p.textContent = 'Adicione amigos para comparar. Quem joga mais partidas online sobe no ranking.'; box.appendChild(p); }
+    });
+  }
+  $('rankBtn').onclick = openRank;
 
   // ---------------- interface ----------------
   function avatar(p) {
@@ -226,8 +399,9 @@ var G = window.G || (window.G = {});
     $('acctBtn').hidden = false;
     $('acctName').textContent = u ? (So.prof ? So.prof.name : '') : 'Entrar com Google';
     $('acctPic').innerHTML = u && So.prof ? avatar(So.prof) : '<span class="av g">G</span>';
-    $('friendsBtn').hidden = !u;
-    $('acctAdmin').hidden = !So.admin;
+    $('friendsBtn').hidden = !u || !So.access; $('rankBtn').hidden = !u || !So.access;
+    $('acctTabs').hidden = !So.admin;
+    if (!So.admin) { $('atMe').hidden = false; $('atAdm').hidden = true; document.querySelectorAll('[data-at]').forEach(function (x) { x.classList.toggle('on', x.dataset.at === 'me'); }); }
     $('acctOut').hidden = !u; $('acctIn').hidden = !!u;
     $('acctWho').innerHTML = u && So.prof ? avatar(So.prof) + '<div class="fi"><b>' + esc(So.prof.name) + '</b><small>' + esc(u.email || '') + (So.admin ? ' · administrador' : '') + '</small></div>' : '';
   }
@@ -262,10 +436,9 @@ var G = window.G || (window.G = {});
   $('askYes').onclick = function () { panel('pAsk', 0); var f = cbYes; cbYes = cbNo = null; f && f(); };
   $('askNo').onclick = function () { panel('pAsk', 0); var f = cbNo; cbYes = cbNo = null; f && f(); };
 
-  $('acctBtn').onclick = function () { if (!So.user) So.login(); else { $('acctMsg').hidden = true; panel('pAcct', 1); } };
+  $('acctBtn').onclick = function () { if (!So.user) So.login(); else { $('acctMsg').hidden = true; loadMyStats(); panel('pAcct', 1); } };
   $('acctIn').onclick = function () { panel('pAcct', 0); So.login(); };
   $('acctOut').onclick = function () { panel('pAcct', 0); So.logout(); };
-  $('acctAdmin').onclick = function () { panel('pAcct', 0); So.openAdmin(); };
   $('friendsBtn').onclick = openFriends;
   $('frCopy').onclick = function () {
     var v = $('frLink').value;

@@ -36,11 +36,15 @@
   document.querySelectorAll('[data-map]').forEach(function (b) { b.onclick = function () { mapPick = b.dataset.map; pickIn('[data-map]', 'data-map', mapPick); }; });
   function biomePick() { return mapPick === 'rand' ? G.BIOME_KEYS[Math.floor(Math.random() * G.BIOME_KEYS.length)] : mapPick; }
 
+  // só joga quem tem acesso (login com Google + convite); sem contas configuradas o jogo fica livre
+  function canPlay() { return !G.Social || !G.Social.canPlay || G.Social.canPlay(); }
+  A.onAccess = function () { tryJoinFromHash(); };
   document.querySelectorAll('[data-go]').forEach(function (b) {
     b.onclick = function () {
       G.Snd.init(); G.Snd.play('click');
       var go = b.dataset.go;
       if (go === 'help') return panel('pHelp', 1);
+      if (!canPlay()) return;
       if (go === 'online') { resetOnline(); return panel('pOnline', 1); }
       facFor = go;
       $('facTitle').textContent = go === 'camp' ? 'Campanha' : 'Contra o computador';
@@ -260,6 +264,7 @@
   addEventListener('beforeunload', function (e) { if ((A.mode === 'host' || A.mode === 'guest') && A.S && !A.ended) { e.preventDefault(); e.returnValue = ''; } });
 
   function tryJoinFromHash() {
+    if (!canPlay()) return; // volta aqui quando o acesso for liberado (A.onAccess)
     var m = /^#sala-([a-z0-9]{4,12})$/.exec(location.hash);
     if (!m) { // recarregou a página no meio de uma partida online como convidado: volta para a mesma sala
       var r = null; try { r = sessionStorage.getItem('fr-room'); } catch (e) { }
@@ -314,7 +319,7 @@
   }
   function alertBox(t) { panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = true; onStatus(t); }
   function startGameNow(cfg) {
-    A.cfg = cfg; A.mode = cfg.mode; A.me = cfg.me; A.ended = false; A.paused = false; A.msgIdx = 0; A.lastSnap = 0; A.awayShown = false; netWait('');
+    A.cfg = cfg; A.mode = cfg.mode; A.me = cfg.me; A.ended = false; A.recorded = false; A.paused = false; A.msgIdx = 0; A.lastSnap = 0; A.awayShown = false; netWait('');
     if (cfg.mode !== 'host') A.NG = null;
     A.ui = { sel: {}, pings: [], box: null, pending: null, boxMode: false, groups: {}, tab: 'u', ghost: null, wallStart: null, ghostTiles: null };
     if (cfg.mode === 'guest') {
@@ -348,6 +353,7 @@
     requestAnimationFrame(drawBg);
   }
   function quitToMenu() {
+    if (A.S && !A.ended && A.S.time > 60) recordGame(null);
     if (A.mode === 'host' || A.mode === 'guest') { G.Net.stop(); LOB = null; }
     leaveGame();
   }
@@ -755,8 +761,19 @@
   }
 
   // ================= fim de jogo =================
+  function recordGame(won) {
+    var S = A.S, me = A.me;
+    if (S && !A.recorded && G.Social && G.Social.record) {
+      A.recorded = true;
+      var online = A.mode === 'host' || A.mode === 'guest', P = S.players[me];
+      G.Social.record({ won: won, mode: online ? 'online' : (A.cfg.mission ? 'camp' : 'skir'), online: online, players: S.players.length,
+        teams: S.team && S.team.some(function (t, i) { return i !== me && t === S.team[me]; }), fac: P.f, min: Math.max(1, Math.round(S.time / 60)), kills: P.killed || 0, lost: P.lost || 0,
+        vs: S.players.map(function (q, i) { return i === me ? null : (q.name || (online ? 'Jogador ' + (i + 1) : 'Computador')); }).filter(Boolean) });
+    }
+  }
   function showEnd(won, reason) {
     var S = A.S, me = A.me;
+    recordGame(won);
     $('endT').textContent = won === null ? 'Partida encerrada' : won ? 'Vitória!' : 'Derrota';
     $('endT').style.color = won === null ? '' : won ? '#6dff9a' : '#ff6a5a';
     $('endS').textContent = reason || '';
@@ -799,6 +816,25 @@
   if (store('frubra_mute') === '1') { G.Snd.on = false; }
   $('mute').innerHTML = G.Snd.on ? G.ICON.sound : G.ICON.mute;
   document.addEventListener('visibilitychange', function () { if (document.hidden && A.mode === 'solo' && A.S && !A.ended) { A.paused = true; $('pauseInfo').textContent = 'O jogo está pausado.'; panel('pPause', 1); } });
+
+  // ================= instalar como app (atalho na tela do celular) =================
+  var deferredInstall = null;
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var mobile = isTouch || /android|iphone|ipad|mobile/i.test(navigator.userAgent);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredInstall = e; if (!standalone) $('installBtn').hidden = false; });
+  addEventListener('appinstalled', function () { $('installBtn').hidden = true; deferredInstall = null; toast('App instalado! Agora é só abrir pelo ícone Fronteira Rubra.'); });
+  if (!standalone && mobile) $('installBtn').hidden = false; // no iPhone (e em navegadores sem o aviso) mostra o passo a passo
+  $('installBtn').onclick = function () {
+    G.Snd.init(); G.Snd.play('click');
+    if (deferredInstall) { deferredInstall.prompt(); deferredInstall.userChoice.then(function (r) { if (r.outcome === 'accepted') $('installBtn').hidden = true; deferredInstall = null; }); return; }
+    var st = $('instSteps');
+    if (ios) st.innerHTML = '<p>No iPhone ou iPad, pelo <b>Safari</b>:</p><ol><li>Toque no botão <b>Compartilhar</b> (o quadrado com a seta para cima).</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>. O ícone do Fronteira Rubra aparece na tela.</li></ol>';
+    else if (/WhatsApp|Instagram|FBAN|FBAV/i.test(navigator.userAgent)) st.innerHTML = '<p>Abra primeiro no navegador: toque nos <b>⋮</b> e escolha <b>Abrir no Chrome</b>. Depois toque em <b>Instalar como app</b> de novo.</p>';
+    else st.innerHTML = '<p>No Android, pelo <b>Chrome</b>:</p><ol><li>Toque nos <b>⋮</b> (canto de cima).</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Confirme. O ícone do Fronteira Rubra aparece na tela.</li></ol>';
+    panel('pInstall', 1);
+  };
 
   // ================= laço principal =================
   var last = performance.now(), acc = 0, frameN = 0;
