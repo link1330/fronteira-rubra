@@ -16,7 +16,7 @@ G.FACTIONS = {
     favored: 'day',
     hq: 'aur_hq',
     units: ['aur_ext', 'aur_fuz', 'aur_med', 'aur_falc', 'aur_robo', 'aur_mina', 'aur_egide', 'aur_onix', 'aur_obus'],
-    modules: ['aur_power', 'aur_barr', 'aur_fact'],
+    modules: ['aur_power', 'aur_barr', 'aur_fact', 'aur_wall'],
     strike: { name: 'Bombardeio orbital', cost: 250, cd: 45, radius: 80, dmg: 140, delay: 2.5 }
   },
   nyx: {
@@ -25,7 +25,7 @@ G.FACTIONS = {
     favored: 'night',
     hq: 'nyx_hq',
     units: ['nyx_sif', 'nyx_rast', 'nyx_med', 'nyx_esp', 'nyx_cara', 'nyx_mina', 'nyx_espin', 'nyx_behe', 'nyx_cusp'],
-    modules: ['nyx_power', 'nyx_barr', 'nyx_fact'],
+    modules: ['nyx_power', 'nyx_barr', 'nyx_fact', 'nyx_wall'],
     strike: { name: 'Chuva de esporos', cost: 250, cd: 45, radius: 90, dmg: 120, delay: 2.5 },
     regen: 1.2   // organismos se regeneram (hp/s)
   }
@@ -63,6 +63,9 @@ G.TYPES = {
                up: { cost: 250, build: 20 }, hp: 750, range: 0, dmg: 0, rof: 1, vision: 180, size: 40 },
   aur_fact:  { f: 'aurora', role: 'fact',  name: 'Fábrica de Robôs', building: true, module: true, cost: 300, build: 20, desc: 'Monta Robôs, Minas e Égides. Melhorada: Blindado Ônix e Obuseiro.',
                up: { cost: 350, build: 25 }, hp: 900, range: 0, dmg: 0, rof: 1, vision: 180, size: 44 },
+  aur_wall:  { f: 'aurora', role: 'wall', name: 'Muralha', building: true, wall: true, cost: 20, build: 3,
+               desc: 'Bloqueia a passagem dos inimigos. Suas tropas e as dos aliados atravessam. Toque no início e no fim para erguer uma linha.',
+               hp: 420, range: 0, dmg: 0, rof: 1, vision: 70, size: 30 },
   aur_mineB: { f: 'aurora', role: 'mineB', name: 'Mina enterrada', building: true, hidden: true, mine: { trigger: 30, dmg: 150, splash: 70 },
                hp: 60, range: 0, dmg: 0, rof: 1, vision: 90, size: 10 },
   aur_extB:  { f: 'aurora', role: 'extB',  name: 'Extrator instalado', building: true, income: 6,
@@ -71,6 +74,9 @@ G.TYPES = {
                hp: 420, range: 230, dmg: 18, rof: 0.8, vision: 260, hitAir: true, hitGround: true, size: 15 },
 
   // ---------- Enxame Nyx ----------
+  nyx_wall:  { f: 'nyx', role: 'wall', name: 'Muralha de Quitina', building: true, wall: true, cost: 20, build: 3,
+               desc: 'Crista de carapaça que bloqueia os inimigos e se regenera. Suas criaturas atravessam. Toque no início e no fim da linha.',
+               hp: 380, range: 0, dmg: 0, rof: 1, vision: 70, size: 30 },
   nyx_rast:  { f: 'nyx', role: 'inf',   name: 'Rastejador',     desc: 'Enxameador rápido. Dispara espinhos contra ar e terra.',
                cost: 55,  build: 3, hp: 54,  speed: 66, range: 125, dmg: 9,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
   nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Fera couraçada de curto alcance e dano brutal.',
@@ -118,6 +124,9 @@ G.START_CREDITS = 700;
 G.BASE_INCOME = 3;      // energia/s do QG
 G.VENT_EVERY = 75;      // segundos entre novas erupções de éter
 G.MAX_VENTS = 22;
+G.MAX_PLAYERS = 4;
+// cor de cada jogador (anel no chão, minimapa)
+G.PCOLORS = ['#4fd6ff', '#ff6ad5', '#8dff5a', '#ffd23f'];
 
 // Missões da campanha (o jogador escolhe a facção; o inimigo é a outra)
 G.MISSIONS = [

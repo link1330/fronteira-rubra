@@ -17,23 +17,52 @@ G.Net = {
 
   link: function (code) { return location.origin + location.pathname + '#sala-' + code; },
 
-  // h: { status(text), open(again), msg(obj), drop(), close(reason) }
+  // Até 3 convidados por sala. Cada convidado se identifica com um id fixo da aba (gid), então ao reconectar volta para o mesmo lugar.
+  // anfitrião  h: { status(s), open(gid, again, hello), msg(gid, obj), drop(gid), close(reason) }
+  // convidado  h: { status(s), open(again), msg(obj), drop(), close(reason) }
   // A partida não termina quando a conexão cai: o anfitrião pausa e espera, o convidado tenta voltar sozinho.
   host: function (h) {
     var self = this; self.role = 'host'; self.code = self.code || self.newCode(); self.h = h; self.everOpen = false;
+    self.conns = {}; self.seen = self.seen || {};
     self.peer = new Peer(self.PREFIX + self.code, { config: self.ICE, debug: 0 });
-    self.peer.on('open', function () { h.status('waiting'); });
-    self.peer.on('connection', function (c) {
-      if (self.conn) { var old = self.conn; self.conn = null; try { old.close(); } catch (e) { } }
-      self.bind(c);
-    });
+    self.peer.on('open', function () { self.everOpen = true; h.status('waiting'); });
+    self.peer.on('connection', function (c) { self.bindHost(c); });
     self.peer.on('error', function (err) {
       if (err.type === 'unavailable-id' && !self.everOpen) { self.peer.destroy(); self.code = self.newCode(); self.host(h); return; }
-      if (err.type === 'unavailable-id' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'disconnected') { self.retryPeer(); return; }
+      if (err.type === 'unavailable-id' || err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'disconnected' || err.type === 'peer-unavailable') { self.retryPeer(); return; }
       if (!self.everOpen) h.close(G.Net.errText(err));
     });
     self.peer.on('disconnected', function () { self.retryPeer(); });
     self.startBeat();
+  },
+
+  bindHost: function (c) {
+    var self = this;
+    c.on('data', function (d) {
+      if (!d) return;
+      var gid = c._gid, rec = gid && self.conns[gid];
+      if (rec && rec.c === c) rec.lastRx = Date.now();
+      if (d.k === 'hb') return;
+      if (d.k === 'hello') {
+        gid = String(d.gid || '').slice(0, 40) || ('g' + Math.random()); c._gid = gid;
+        var old = self.conns[gid]; if (old && old.c !== c) { old.c._dead = 1; try { old.c.close(); } catch (e) { } }
+        self.conns[gid] = { c: c, lastRx: Date.now() };
+        var again = !!self.seen[gid]; self.seen[gid] = 1;
+        self.h.open(gid, again, d);
+        return;
+      }
+      if (!rec || rec.c !== c) return;
+      self.h.msg(gid, d);
+    });
+    c.on('close', function () { self.lostHost(c); });
+    c.on('error', function () { self.lostHost(c); });
+  },
+
+  lostHost: function (c) {
+    var self = this, gid = c._gid; if (!gid || c._dead) return;
+    var rec = self.conns[gid]; if (!rec || rec.c !== c) return;
+    delete self.conns[gid]; try { c.close(); } catch (e) { }
+    if (self.h && self.h.drop) self.h.drop(gid);
   },
 
   // o servidor de salas caiu (comum no celular): tenta registrar a sala de novo sem perder a partida
@@ -42,8 +71,14 @@ G.Net = {
     self._rp = setTimeout(function () { self._rp = null; if (self.peer && !self.peer.destroyed && self.peer.disconnected) try { self.peer.reconnect(); } catch (e) { } }, 2000);
   },
 
-  join: function (code, h) {
-    var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0;
+  gid: function () {
+    var g = null; try { g = sessionStorage.getItem('fr-gid'); } catch (e) { }
+    if (!g) { g = 'g' + Math.random().toString(36).slice(2, 12); try { sessionStorage.setItem('fr-gid', g); } catch (e) { } }
+    return g;
+  },
+
+  join: function (code, h, name) {
+    var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0; self.name = name || '';
     try { sessionStorage.setItem('fr-room', code); } catch (e) { }
     self.peer = new Peer({ config: self.ICE, debug: 0 });
     self.peer.on('open', function () { h.status('connecting'); self.dial(); });
@@ -64,7 +99,7 @@ G.Net = {
     setTimeout(function () {
       if (self.conn !== mine || mine.open) return;
       try { mine.close(); } catch (e) { }
-      if (!self.everOpen) self.h.close('Não foi possível conectar ao anfitrião. Confira se ele ainda está com a partida aberta.');
+      if (!self.everOpen) self.h.close('Não foi possível conectar ao anfitrião. Confira se ele ainda está com a sala aberta.');
       else self.redial();
     }, 15000);
   },
@@ -82,6 +117,7 @@ G.Net = {
     c.on('open', function () {
       if (self.conn !== c) return;
       var again = self.everOpen; self.everOpen = true; self.giveUp = 0; self.lastRx = Date.now();
+      try { c.send({ k: 'hello', gid: self.gid(), name: self.name }); } catch (e) { }
       self.h.open(again);
     });
     c.on('data', function (d) { if (self.conn !== c) return; self.lastRx = Date.now(); if (d && d.k === 'hb') return; self.h.msg(d); });
@@ -97,24 +133,41 @@ G.Net = {
     if (self.role === 'guest') self.redial();
   },
 
-  alive: function () { return this.lastRx && Date.now() - this.lastRx < 10000; },
-
   // batimento: os dois lados mandam um sinal a cada 2 s; 12 s sem nada = conexão morta
   startBeat: function () {
     var self = this; clearInterval(self._hb);
     self._hb = setInterval(function () {
+      var now = Date.now();
+      if (self.role === 'host') {
+        for (var g in self.conns) { var r = self.conns[g]; if (!r.c.open) continue; try { r.c.send({ k: 'hb' }); } catch (e) { } if (now - r.lastRx > 12000) self.lostHost(r.c); }
+        return;
+      }
       var c = self.conn; if (!c || !c.open) return;
       try { c.send({ k: 'hb' }); } catch (e) { }
-      if (self.lastRx && Date.now() - self.lastRx > 12000) self.lost(c);
+      if (self.lastRx && now - self.lastRx > 12000) self.lost(c);
     }, 2000);
   },
 
-  send: function (obj) { if (this.conn && this.conn.open) try { this.conn.send(obj); } catch (e) { } },
+  // convidado: manda ao anfitrião; anfitrião: manda a todos
+  send: function (obj) {
+    if (this.role === 'host') { for (var g in this.conns) this.sendTo(g, obj); return; }
+    if (this.conn && this.conn.open) try { this.conn.send(obj); } catch (e) { }
+  },
+  sendTo: function (gid, obj) { var r = this.conns && this.conns[gid]; if (r && r.c.open) try { r.c.send(obj); } catch (e) { } },
+  online: function (gid) { var r = this.conns && this.conns[gid]; return !!(r && r.c.open); },
+  kick: function (gid, why) {
+    var r = this.conns && this.conns[gid]; if (!r) return;
+    try { r.c.send({ k: 'full', why: why || '' }); } catch (e) { }
+    r.c._dead = 1; delete this.conns[gid];
+    setTimeout(function () { try { r.c.close(); } catch (e) { } }, 300);
+  },
 
   stop: function () {
     clearInterval(this._hb); clearTimeout(this._rd); clearTimeout(this._rp); this._rd = this._rp = null;
     var c = this.conn; this.conn = null;
     try { if (c) c.close(); } catch (e) { }
+    for (var g in (this.conns || {})) { try { this.conns[g].c._dead = 1; this.conns[g].c.close(); } catch (e) { } }
+    this.conns = {}; this.seen = {};
     try { if (this.peer) this.peer.destroy(); } catch (e) { }
     this.peer = null; this.role = null; this.code = null; this.lastRx = 0;
     try { sessionStorage.removeItem('fr-room'); } catch (e) { }
@@ -137,11 +190,12 @@ G.packState = function (S, forP, full) {
     e.push([x.id, G.TYPE_KEYS.indexOf(x.t), x.o, Math.round(x.x), Math.round(x.y), Math.ceil(x.hp), Math.round(x.ang * 100), x.hit > 0 ? 1 : 0, Math.round((x.bp === undefined ? 1 : x.bp) * 100), x.lv || 1, Math.round((x.upg || 0) * 100)]);
   }
   var fx = S.newFx.map(function (f) { var o = {}; for (var k in f) if (k !== 'age') o[k] = typeof f[k] === 'number' ? Math.round(f[k] * 100) / 100 : f[k]; return o; });
-  var msgs = S.msgs.slice(S.netMsgIdx || 0).filter(function (m) { return m.p === forP || m.p === -1; }).map(function (m) { return m.text; });
-  S.netMsgIdx = S.msgs.length;
+  if (!S.netMsgIdx) S.netMsgIdx = {};
+  var msgs = S.msgs.slice(S.netMsgIdx[forP] || 0).filter(function (m) { return m.p === forP || m.p === -1; }).map(function (m) { return m.text; });
+  S.netMsgIdx[forP] = S.msgs.length;
   var out = { k: 's', tm: Math.round(S.time * 100) / 100, w: S.winner, e: e, fx: fx, m: msgs,
     me: { cr: Math.floor(P.credits), qc: P.qc, qp: P.qp, cap: P.cap, pc: P.popCap, sh: Math.max(0, Math.round((P.shield || 0) - S.time)), rv: Math.max(0, Math.round((P.reveal || 0) - S.time)), sc: Math.round(P.strikeCd), inc: P.rate || 0 },
-    st: [S.players[0].lost, S.players[0].killed, S.players[1].lost, S.players[1].killed] };
+    st: S.players.map(function (q) { return [q.lost, q.killed, q.out ? 1 : 0]; }) };
   out.r = (S.relics || []).map(function (r) { return [r.id, G.RELIC_KEYS.indexOf(r.k), Math.round(r.x), Math.round(r.y)]; });
   if (full) out.v = S.map.vents.map(function (v) { return [v.id, v.tx, v.ty, v.by]; });
   return out;
@@ -149,11 +203,12 @@ G.packState = function (S, forP, full) {
 
 // O convidado monta um "estado espelho" com a mesma forma do estado real, para reaproveitar o desenho.
 G.newMirror = function (init) {
-  var map = G.makeMap(init.seed, init.biome);
-  var C = { map: map, ents: [], byId: {}, players: [], fx: [], time: 0, winner: -1, msgs: [], vis: [null, null], spot: [null, null], explored: [null, null], mirror: true, shells: [], strikes: [] };
-  for (var p = 0; p < 2; p++) {
-    C.players.push({ f: init.factions[p], credits: 0, qc: {}, qp: {}, cap: G.CAP_BASE, popCap: G.POP_BASE, strikeCd: 0, rate: 0, lost: 0, killed: 0 });
-    C.explored[p] = new Uint8Array(map.N * map.N);
+  var np = init.factions.length, map = G.makeMap(init.seed, init.biome, np);
+  var C = { map: map, ents: [], byId: {}, players: [], fx: [], time: 0, winner: -1, msgs: [], vis: [], spot: [], explored: [], mirror: true, shells: [], strikes: [],
+    team: init.teams ? init.teams.slice() : init.factions.map(function (f, i) { return i; }) };
+  for (var p = 0; p < np; p++) {
+    C.players.push({ f: init.factions[p], name: init.names ? init.names[p] : '', credits: 0, qc: {}, qp: {}, cap: G.CAP_BASE, popCap: G.POP_BASE, strikeCd: 0, rate: 0, lost: 0, killed: 0 });
+    C.explored[p] = new Uint8Array(map.N * map.N); C.vis[p] = new Uint8Array(map.N * map.N); C.spot[p] = new Uint8Array(map.N * map.N);
   }
   return C;
 };
@@ -172,7 +227,11 @@ G.applyState = function (C, s, me) {
   for (var f = 0; f < s.fx.length; f++) { var fx = s.fx[f]; fx.age = 0; C.fx.push(fx); }
   var P = C.players[me]; P.credits = s.me.cr; P.qc = s.me.qc; P.qp = s.me.qp; P.cap = s.me.cap; P.popCap = s.me.pc; P.shield = s.me.sh ? s.tm + s.me.sh : 0; P.reveal = s.me.rv ? s.tm + s.me.rv : 0;
   C.relics = (s.r || []).map(function (r) { return { id: r[0], k: G.RELIC_KEYS[r[1]], x: r[2], y: r[3] }; }); P.strikeCd = s.me.sc; P.rate = s.me.inc;
-  C.players[0].lost = s.st[0]; C.players[0].killed = s.st[1]; C.players[1].lost = s.st[2]; C.players[1].killed = s.st[3];
+  for (var q = 0; q < s.st.length && q < C.players.length; q++) { C.players[q].lost = s.st[q][0]; C.players[q].killed = s.st[q][1]; C.players[q].out = !!s.st[q][2]; }
+  // muralhas também bloqueiam no espelho (para a prévia de construção)
+  var sol = C.map.solid, wa = C.map.wallAt;
+  for (var z = 0; z < sol.length; z++) if (sol[z] >= 3) { sol[z] = 0; wa[z] = 0; }
+  for (var zi = 0; zi < C.ents.length; zi++) { var we = C.ents[zi]; if (G.TYPES[we.t].wall) G.setWall(C.map, Math.floor(we.nx / G.TILE), Math.floor(we.ny / G.TILE), C.team[we.o], we.id); }
   if (s.v) {
     C.map.vents = s.v.map(function (v) { return { id: v[0], tx: v[1], ty: v[2], x: (v[1] + 0.5) * G.TILE, y: (v[2] + 0.5) * G.TILE, by: v[3] }; });
   }

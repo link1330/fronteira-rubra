@@ -408,6 +408,22 @@ G.buildModels = function (THREE) {
     M.aur_mineB = { main: done(m), parts: {} };
   })();
 
+  // Muralha (bloco de concreto blindado, encaixa com os vizinhos)
+  (function () {
+    var b = new Part();
+    b.box(1.0, 0.16, 0.9, AU.dark, [0, 0.08, 0]);                    // sapata
+    b.box(0.96, 0.42, 0.62, AU.armor2, [0, 0.36, 0]);                // corpo
+    b.box(0.98, 0.1, 0.7, AU.mid, [0, 0.6, 0]);                      // coroamento
+    for (var s = -1; s <= 1; s += 2) {
+      b.box(0.3, 0.3, 0.05, AU.armor, [-0.25, 0.36, s * 0.33]); b.box(0.3, 0.3, 0.05, AU.armor, [0.25, 0.36, s * 0.33]); // placas
+      for (var k = -2; k <= 2; k++) b.box(0.07, 0.05, 0.02, k % 2 ? AU.black : AU.haz, [k * 0.09, 0.19, s * 0.355]);      // faixa de alerta
+    }
+    b.box(0.12, 0.2, 0.12, AU.dark, [0, 0.74, 0]);                   // poste central
+    b.box(0.9, 0.025, 0.04, AU.glow, [0, 0.655, 0], null, true);     // luz no topo
+    b.box(0.05, 0.05, 0.05, AU.warm, [0, 0.86, 0], null, true);
+    M.aur_wall = { main: done(b), parts: {} };
+  })();
+
   // ---------- Enxame Nyx ----------
   function nyBed(b, r) { b.sph(r, NY.dark, [0, 0, 0], [1, 0.16, 1], false, 16); for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.sph(r * 0.18, NY.flesh, [Math.cos(a) * r * 0.85, 0.02, Math.sin(a) * r * 0.85], [1.6, 0.4, 1], false, 8); } }
   // Glândula de Éter
@@ -417,6 +433,21 @@ G.buildModels = function (THREE) {
     for (var i = 0; i < 5; i++) { var a = i / 5 * Math.PI * 2; b.cyl(0.03, 0.06, 0.5, NY.flesh, [Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3], [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], 6); }
     var c = new Part(); c.sph(0.16, NY.glow2, [0, 0, 0], null, true, 12);
     M.nyx_power = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.62, 0], pulse: 1 } } };
+  })();
+  // Muralha de Quitina (crista de carapaça com espinhos)
+  (function () {
+    var b = new Part();
+    b.sph(0.52, NY.dark, [0, 0.05, 0], [1, 0.22, 0.85], false, 16);          // base de carne
+    b.cap(0.26, 0.5, NY.shell, [0, 0.32, 0], [0, 0, H], [1, 1.25, 1.1]);       // crista
+    b.sph(0.22, NY.shell2, [-0.3, 0.3, 0], [1, 1.1, 1.2]); b.sph(0.22, NY.shell2, [0.3, 0.3, 0], [1, 1.1, 1.2]);
+    for (var i = -1; i <= 1; i++) {
+      b.cone(0.06, 0.32, NY.bone, [i * 0.3, 0.68, 0], [0, 0, i * 0.25]);       // espinhos
+      b.cone(0.04, 0.22, NY.bone, [i * 0.3 + 0.12, 0.5, 0.2], [0.6, 0, 0]);
+      b.cone(0.04, 0.22, NY.bone, [i * 0.3 - 0.12, 0.5, -0.2], [-0.6, 0, 0]);
+    }
+    b.cap(0.025, 0.7, NY.glow, [0, 0.42, 0.29], [0, 0, H], null, true);        // veias que brilham
+    b.cap(0.025, 0.7, NY.glow, [0, 0.42, -0.29], [0, 0, H], null, true);
+    M.nyx_wall = { main: done(b), parts: {} };
   })();
   // Câmara de Eclosão
   (function () {

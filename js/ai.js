@@ -59,6 +59,16 @@ G.aiThink = function (S, p, dt) {
     if (can(role) && pl.credits >= G.TYPES[G.typeOf(pl.f, role)].cost) build(role);
   }
 
+  // ----- muralhas: fecha parte da frente da base virada para o inimigo -----
+  if (!lv.wavesOnly && lv.strike && S.time > 200 && !ai.walled && pl.credits > 500) {
+    ai.walled = 1;
+    var fb = G.nearestFoeBase(S, p, hq.x, hq.y);
+    if (fb) {
+      var wd = Math.atan2(fb.y - hq.y, fb.x - hq.x), wr = 230, cx0 = hq.x + Math.cos(wd) * wr, cy0 = hq.y + Math.sin(wd) * wr, px = -Math.sin(wd) * 90, py = Math.cos(wd) * 90;
+      G.issue(S, p, { c: 'wall', t: G.typeOf(pl.f, 'wall'), x0: cx0 + px, y0: cy0 + py, x1: cx0 + px * 0.35, y1: cy0 + py * 0.35 });
+      G.issue(S, p, { c: 'wall', t: G.typeOf(pl.f, 'wall'), x0: cx0 - px * 0.35, y0: cy0 - py * 0.35, x1: cx0 - px, y1: cy0 - py });
+    }
+  }
   // ----- comanda extratores e torres -----
   var claimed = {};
   for (var m = 0; m < mine.length; m++) {
@@ -77,7 +87,7 @@ G.aiThink = function (S, p, dt) {
       else if (!u.order || Math.hypot(u.order.x - best.x, u.order.y - best.y) > 10) G.issue(S, p, { c: 'move', ids: [u.id], x: best.x, y: best.y });
     } else if (TU.role === 'tower' || TU.role === 'mine') {
       if (!u.aiSpot) {
-        var ehq = S.map.bases[1 - p], dir = Math.atan2((ehq.y + 0.5) * G.TILE - hq.y, (ehq.x + 0.5) * G.TILE - hq.x) + (Math.random() - 0.5) * 1.6;
+        var ehq = G.nearestFoeBase(S, p, hq.x, hq.y) || { x: S.map.N * G.TILE / 2, y: S.map.N * G.TILE / 2 }, dir = Math.atan2(ehq.y - hq.y, ehq.x - hq.x) + (Math.random() - 0.5) * 1.6;
         var far = TU.role === 'mine' ? 260 + Math.random() * 260 : 110 + Math.random() * 90;
         u.aiSpot = { x: hq.x + Math.cos(dir) * far, y: hq.y + Math.sin(dir) * far };
         if (!G.isFree(S.map, Math.floor(u.aiSpot.x / G.TILE), Math.floor(u.aiSpot.y / G.TILE))) u.aiSpot = { x: hq.x + Math.cos(dir) * 120, y: hq.y + Math.sin(dir) * 120 };
@@ -90,7 +100,7 @@ G.aiThink = function (S, p, dt) {
   // ----- defesa: inimigos perto das minhas estruturas -----
   var threat = null;
   for (var k = 0; k < ents.length && !threat; k++) {
-    var en = ents[k]; if (en.o === p || en.hp <= 0 || !G.seenBy(S, p, en)) continue;
+    var en = ents[k]; if (!G.foe(S, en.o, p) || en.hp <= 0 || G.TYPES[en.t].wall || !G.seenBy(S, p, en)) continue;
     for (var b = 0; b < mine.length; b++) {
       if (G.TYPES[mine[b].t].building && Math.hypot(mine[b].x - en.x, mine[b].y - en.y) < 330) { threat = en; break; }
     }
@@ -101,11 +111,16 @@ G.aiThink = function (S, p, dt) {
     if (def.length) G.issue(S, p, { c: 'amove', ids: def.map(function (a) { return a.id; }), x: threat.x, y: threat.y });
   } else if (idle.length >= ai.wave || (idle.length >= 4 && S.time - ai.lastAttack > 240)) {
     // ----- ataque -----
-    var eb = S.players[1 - p].hq, eh = S.byId[eb];
-    var tx = eh ? eh.x : (S.map.bases[1 - p].x + 0.5) * G.TILE, ty = eh ? eh.y : (S.map.bases[1 - p].y + 0.5) * G.TILE;
+    // com vários inimigos, mira o QG vivo mais perto (às vezes outro, para não ficar previsível)
+    var tb = G.nearestFoeBase(S, p, hq.x, hq.y); if (!tb) return;
+    if (S.players.length > 2 && Math.random() < 0.3) {
+      var others = []; for (var qq = 0; qq < S.players.length; qq++) if (G.foe(S, p, qq) && !S.players[qq].out && qq !== tb.p) others.push(qq);
+      if (others.length) { var oq = others[Math.floor(Math.random() * others.length)], oh = S.byId[S.players[oq].hq]; if (oh) tb = { x: oh.x, y: oh.y, p: oq }; }
+    }
+    var tx = tb.x, ty = tb.y;
     // às vezes mira um extrator inimigo
     if (Math.random() < 0.35) {
-      for (var z = 0; z < ents.length; z++) { var ex = ents[z]; if (ex.o !== p && G.TYPES[ex.t].role === 'extB' && S.explored[p][Math.floor(ex.y / G.TILE) * S.map.N + Math.floor(ex.x / G.TILE)]) { tx = ex.x; ty = ex.y; break; } }
+      for (var z = 0; z < ents.length; z++) { var ex = ents[z]; if (G.foe(S, ex.o, p) && G.TYPES[ex.t].role === 'extB' && S.explored[p][Math.floor(ex.y / G.TILE) * S.map.N + Math.floor(ex.x / G.TILE)]) { tx = ex.x; ty = ex.y; break; } }
     }
     var ids = idle.map(function (a) { a.attacking = 1; return a.id; });
     G.issue(S, p, { c: 'amove', ids: ids, x: tx, y: ty });
@@ -119,9 +134,9 @@ G.aiThink = function (S, p, dt) {
   if (lv.strike && pl.strikeCd <= 0 && pl.credits > fac.strike.cost + 150) {
     var bestC = null, bestN = 3;
     for (var c = 0; c < ents.length; c++) {
-      var ce = ents[c]; if (ce.o === p || ce.hp <= 0 || !G.seenBy(S, p, ce)) continue;
+      var ce = ents[c]; if (!G.foe(S, ce.o, p) || ce.hp <= 0 || G.TYPES[ce.t].building || !G.seenBy(S, p, ce)) continue;
       var n = 0;
-      for (var c2 = 0; c2 < ents.length; c2++) { var o2 = ents[c2]; if (o2.o !== p && o2.hp > 0 && Math.hypot(o2.x - ce.x, o2.y - ce.y) < fac.strike.radius) n++; }
+      for (var c2 = 0; c2 < ents.length; c2++) { var o2 = ents[c2]; if (G.foe(S, o2.o, p) && o2.hp > 0 && Math.hypot(o2.x - ce.x, o2.y - ce.y) < fac.strike.radius) n++; }
       if (n > bestN) { bestN = n; bestC = ce; }
     }
     if (bestC) G.issue(S, p, { c: 'strike', x: bestC.x, y: bestC.y });

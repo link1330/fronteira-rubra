@@ -3,18 +3,19 @@
 var G = window.G || (window.G = {});
 
 G.newGame = function (o) {
-  var map = G.makeMap(o.seed, o.biome);
+  var np = o.factions.length, map = G.makeMap(o.seed, o.biome, np);
   var S = {
     map: map, ents: [], byId: {}, nextId: 1, tick: 0, time: o.startTime || 20,
     players: [], fx: [], newFx: [], shells: [], strikes: [], winner: -1, msgs: [],
-    mission: o.mission || null, vis: [null, null], spot: [null, null], explored: [null, null], lastVent: 0
+    mission: o.mission || null, vis: [], spot: [], explored: [], lastVent: 0,
+    team: o.teams ? o.teams.slice() : o.factions.map(function (f, i) { return i; })
   };
-  for (var p = 0; p < 2; p++) {
-    S.players.push({ f: o.factions[p], credits: o.credits ? o.credits[p] : G.START_CREDITS, queue: [], prog: 0,
+  for (var p = 0; p < np; p++) {
+    S.players.push({ f: o.factions[p], name: o.names ? o.names[p] : '', credits: o.credits ? o.credits[p] : G.START_CREDITS, queue: [], prog: 0,
       strikeCd: 0, hq: 0, income: 1, ai: o.ai && o.ai[p] ? o.ai[p] : null, lost: 0, killed: 0 });
-    S.explored[p] = new Uint8Array(map.N * map.N);
+    S.explored[p] = new Uint8Array(map.N * map.N); S.vis[p] = new Uint8Array(map.N * map.N); S.spot[p] = new Uint8Array(map.N * map.N);
   }
-  for (p = 0; p < 2; p++) {
+  for (p = 0; p < np; p++) {
     var b = map.bases[p], fac = G.FACTIONS[o.factions[p]];
     var hq = G.spawn(S, fac.hq, p, (b.x + 0.5) * G.TILE, (b.y + 0.5) * G.TILE);
     S.players[p].hq = hq.id;
@@ -23,8 +24,8 @@ G.newGame = function (o) {
     var army = (o.armies && o.armies[p]) || ['inf', 'inf', 'inf', 'ext'];
     for (var i = 0; i < army.length; i++) {
       var ang = (i / army.length) * Math.PI * 2 + p * Math.PI, d = 70 + (i % 3) * 14;
-      var dirx = p === 0 ? 1 : -1;
-      var u = G.spawn(S, G.typeOf(o.factions[p], army[i]), p, hq.x + dirx * 40 + Math.cos(ang) * d, hq.y + dirx * 40 + Math.sin(ang) * d);
+      var mc = map.N * G.TILE / 2, dirx = Math.sign(mc - hq.x) || 1, diry = Math.sign(mc - hq.y) || 1;
+      var u = G.spawn(S, G.typeOf(o.factions[p], army[i]), p, hq.x + dirx * 40 + Math.cos(ang) * d, hq.y + diry * 40 + Math.sin(ang) * d);
       if (G.TYPES[u.t].deploy && army[i] === 'tower') G.deploy(S, u, true);
     }
   }
@@ -38,11 +39,27 @@ G.spawn = function (S, t, o, x, y) {
   var e = { id: S.nextId++, t: t, o: o, x: x, y: y, hp: T.hp, ang: o === 0 ? 0.8 : -2.3, cd: 0, order: null, path: null,
     target: 0, repath: 0, scan: S.nextId % 5, hit: 0, vent: 0, bp: 1, lv: 1 };
   if (T.module || T.role === 'hq') { e.q = []; e.prog = 0; }
+  if (T.wall && S.team) G.setWall(S.map, Math.floor(x / G.TILE), Math.floor(y / G.TILE), S.team[o], e.id);
   S.ents.push(e); S.byId[e.id] = e;
   return e;
 };
 
 G.enemyOf = function (p) { return 1 - p; };
+G.foe = function (S, a, b) { return S.team[a] !== S.team[b]; };
+G.teamOf = function (S, p) { return S.team[p]; };
+// avisa todos os adversários de p
+G.msgFoes = function (S, p, text) { for (var q = 0; q < S.players.length; q++) if (G.foe(S, p, q)) G.msg(S, q, text); };
+// base inimiga viva mais próxima de p
+G.nearestFoeBase = function (S, p, x, y) {
+  var best = null, bd = 1e18;
+  for (var q = 0; q < S.players.length; q++) {
+    if (!G.foe(S, p, q) || S.players[q].out) continue;
+    var h = S.byId[S.players[q].hq], b = S.map.bases[q];
+    var hx = h ? h.x : (b.x + 0.5) * G.TILE, hy = h ? h.y : (b.y + 0.5) * G.TILE, d = Math.hypot(hx - x, hy - y);
+    if (d < bd) { bd = d; best = { x: hx, y: hy, p: q }; }
+  }
+  return best;
+};
 G.isNight = function (S) { return (S.time % G.DAY) >= G.DAY / 2; };
 G.dayPhase = function (S) { return (S.time % G.DAY) / G.DAY; }; // 0..1 (0.5 = anoitecer)
 G.favored = function (S, o) { var f = G.FACTIONS[S.players[o].f].favored; return (f === 'night') === G.isNight(S); };
@@ -90,6 +107,20 @@ G.issue = function (S, p, c) {
       G.addFx(S, { k: 'land', x: c.x, y: c.y, f: pl.f, o: p, life: 2.2 });
       return;
     }
+    case 'wall': {
+      var WT = G.TYPES[c.t]; if (!WT || !WT.wall || fac.modules.indexOf(c.t) < 0) return;
+      var tl = G.wallLine(c.x0, c.y0, c.x1, c.y1), made = 0, why2 = '';
+      for (var wi = 0; wi < tl.length; wi++) {
+        if (pl.credits < WT.cost) { why2 = 'Energia insuficiente.'; break; }
+        var wx = (tl[wi][0] + 0.5) * G.TILE, wy = (tl[wi][1] + 0.5) * G.TILE, wr = G.canPlace(S, p, c.t, wx, wy);
+        if (wr) { why2 = why2 || wr; continue; }
+        pl.credits -= WT.cost; made++;
+        var wb = G.spawn(S, c.t, p, wx, wy); wb.bp = 0.001; wb.hp = Math.max(1, WT.hp * 0.1);
+      }
+      if (made) G.addFx(S, { k: 'land', x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2, f: pl.f, o: p, life: 1.2, wall: 1 });
+      if (!made && why2 && !pl.ai) G.msg(S, p, why2);
+      return;
+    }
     case 'upgrade': {
       var ub = S.byId[c.id], UT = ub && G.TYPES[ub.t];
       if (!ub || ub.o !== p || ub.hp <= 0 || !UT.up || ub.lv >= 2 || ub.bp < 1 || ub.upg) return;
@@ -110,7 +141,7 @@ G.issue = function (S, p, c) {
     }
     case 'attack': {
       var tg = S.byId[c.tid];
-      if (!tg || tg.o === p) return;
+      if (!tg || !G.foe(S, tg.o, p)) return;
       for (var m = 0; m < units.length; m++) { units[m].order = { k: 'attack', tid: tg.id }; units[m].target = tg.id; units[m].path = null; units[m].repath = 0; }
       return;
     }
@@ -128,7 +159,7 @@ G.issue = function (S, p, c) {
       pl.credits -= st.cost; pl.strikeCd = st.cd;
       S.strikes.push({ x: c.x, y: c.y, o: p, t: st.delay, f: pl.f });
       G.addFx(S, { k: 'mark', x: c.x, y: c.y, r: st.radius, f: pl.f, life: st.delay });
-      G.msg(S, 1 - p, 'Alerta: ataque inimigo chegando!');
+      G.msgFoes(S, p, 'Alerta: ataque inimigo chegando!');
       return;
     }
   }
@@ -148,14 +179,14 @@ G.placeRelics = function (S) {
   S.relics = [];
   for (var tries = 0; tries < 400 && n < 3; tries++) {
     var tx = 8 + Math.floor(r() * (N - 16)), ty = 8 + Math.floor(r() * (N - 16));
-    var mx = N - 1 - tx, my = N - 1 - ty;
-    if (!G.isFree(m, tx, ty) || !G.isFree(m, mx, my)) continue;
-    var d0 = Math.hypot(tx - m.bases[0].x, ty - m.bases[0].y), d1 = Math.hypot(tx - m.bases[1].x, ty - m.bases[1].y);
-    if (Math.min(d0, d1) < 14 || Math.abs(tx - mx) + Math.abs(ty - my) < 6) continue;
+    var cp = G.mirrors(m, tx, ty);
+    if (!cp.every(function (q) { return G.isFree(m, q[0], q[1]); })) continue;
+    var near = m.bases.some(function (b) { return Math.hypot(tx - b.x, ty - b.y) < 14; });
+    var close = cp.some(function (q, qi) { return qi > 0 && Math.abs(tx - q[0]) + Math.abs(ty - q[1]) < 6; });
+    if (near || close) continue;
     if (S.relics.some(function (q) { return Math.hypot(q.x / G.TILE - tx, q.y / G.TILE - ty) < 8; })) continue;
     var k = G.RELIC_KEYS[Math.floor(r() * G.RELIC_KEYS.length)];
-    S.relics.push({ id: n * 2 + 1, k: k, x: (tx + 0.5) * G.TILE, y: (ty + 0.5) * G.TILE });
-    S.relics.push({ id: n * 2 + 2, k: k, x: (mx + 0.5) * G.TILE, y: (my + 0.5) * G.TILE });
+    for (var ci = 0; ci < cp.length; ci++) S.relics.push({ id: S.relics.length + 1, k: k, x: (cp[ci][0] + 0.5) * G.TILE, y: (cp[ci][1] + 0.5) * G.TILE });
     n++;
   }
 };
@@ -164,13 +195,13 @@ G.takeRelic = function (S, rl, p) {
   S.relics.splice(S.relics.indexOf(rl), 1);
   G.addFx(S, { k: 'relic', x: rl.x, y: rl.y, c: R.color, life: 1.2 });
   G.msg(S, p, R.name + ' encontrada: ' + R.text + '!');
-  G.msg(S, 1 - p, 'O inimigo capturou uma relíquia antiga!');
+  G.msgFoes(S, p, 'O inimigo capturou uma relíquia antiga!');
   if (rl.k === 'vida') S.ents.forEach(function (e) { if (e.o === p && e.hp > 0) e.hp = G.TYPES[e.t].hp; });
   else if (rl.k === 'escudo') pl.shield = S.time + 40;
   else if (rl.k === 'eter') pl.credits = Math.min(pl.cap || 9999, pl.credits + 500);
   else if (rl.k === 'visao') pl.reveal = S.time + 30;
   else if (rl.k === 'raio') S.ents.forEach(function (e) {
-    if (e.o !== p && e.hp > 0 && G.seenBy(S, p, e)) { G.addFx(S, { k: 'bolt', x: e.x, y: e.y, life: 0.5 }); G.damage(S, e, G.TYPES[e.t].building ? 90 : 70, null); }
+    if (G.foe(S, e.o, p) && e.hp > 0 && G.seenBy(S, p, e)) { G.addFx(S, { k: 'bolt', x: e.x, y: e.y, life: 0.5 }); G.damage(S, e, G.TYPES[e.t].building ? 90 : 70, null); }
   });
 };
 
@@ -193,6 +224,7 @@ G.needText = function (S, p, t) {
 // devolve '' se pode construir aqui, ou o motivo
 G.canPlace = function (S, p, t, x, y) {
   var T = G.TYPES[t], N = S.map.N, r = T.size / 2, near = false;
+  if (T.wall) return G.canWall(S, p, x, y);
   if (x < r + 32 || y < r + 32 || x > N * G.TILE - r - 32 || y > N * G.TILE - r - 32) return 'Fora da área de construção.';
   for (var ty = Math.floor((y - r) / G.TILE); ty <= Math.floor((y + r) / G.TILE); ty++)
     for (var tx = Math.floor((x - r) / G.TILE); tx <= Math.floor((x + r) / G.TILE); tx++)
@@ -205,6 +237,31 @@ G.canPlace = function (S, p, t, x, y) {
   }
   for (var v = 0; v < S.map.vents.length; v++) if (Math.hypot(S.map.vents[v].x - x, S.map.vents[v].y - y) < r + 20) return 'Não construa em cima de uma fenda de éter.';
   return near ? '' : 'Construa perto da sua base.';
+};
+G.canWall = function (S, p, x, y) {
+  var N = S.map.N, tx = Math.floor(x / G.TILE), ty = Math.floor(y / G.TILE), cx = (tx + 0.5) * G.TILE, cy = (ty + 0.5) * G.TILE;
+  if (tx < 1 || ty < 1 || tx >= N - 1 || ty >= N - 1) return 'Fora da área de construção.';
+  if (S.map.solid[ty * N + tx]) return S.map.solid[ty * N + tx] >= 3 ? 'Já existe uma muralha aqui.' : 'O terreno aqui é acidentado demais.';
+  if (!S.vis[p] || !S.vis[p][ty * N + tx]) return 'Só dá para erguer muralhas onde suas tropas enxergam.';
+  for (var i = 0; i < S.ents.length; i++) {
+    var e = S.ents[i]; if (e.hp <= 0) continue;
+    var TE = G.TYPES[e.t];
+    if (TE.building && !TE.wall && Math.hypot(e.x - cx, e.y - cy) < TE.size / 2 + 18) return 'Muito perto de outra estrutura.';
+    if (!TE.building && !TE.air && Math.abs(e.x - cx) < 16 + TE.size / 2 - 4 && Math.abs(e.y - cy) < 16 + TE.size / 2 - 4) return 'Tem unidades no caminho.';
+  }
+  for (var v = 0; v < S.map.vents.length; v++) if (Math.hypot(S.map.vents[v].x - cx, S.map.vents[v].y - cy) < 30) return 'Não construa em cima de uma fenda de éter.';
+  return '';
+};
+// tiles de uma linha reta (máx. 24) entre dois pontos do mundo
+G.wallLine = function (x0, y0, x1, y1) {
+  var T = G.TILE, ax = Math.floor(x0 / T), ay = Math.floor(y0 / T), bx = Math.floor(x1 / T), by = Math.floor(y1 / T);
+  var nx = Math.abs(bx - ax), ny = Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1, ix = 0, iy = 0, out = [[ax, ay]];
+  // passos em L (sem diagonais) para a muralha não deixar frestas
+  while ((ix < nx || iy < ny) && out.length < 24) {
+    if ((0.5 + ix) / nx < (0.5 + iy) / ny) { ax += sx; ix++; } else { ay += sy; iy++; }
+    out.push([ax, ay]);
+  }
+  return out;
 };
 // procura um lugar livre perto da base (usado pela IA e no início)
 G.findSpot = function (S, p, t) {
@@ -222,7 +279,7 @@ G.findSpot = function (S, p, t) {
 };
 // limite de energia e de unidades conforme as usinas
 G.econ = function (S) {
-  for (var p = 0; p < 2; p++) {
+  for (var p = 0; p < S.players.length; p++) {
     var pl = S.players[p], n = 0, qc = {}, qp = {};
     for (var i = 0; i < S.ents.length; i++) {
       var e = S.ents[i]; if (e.o !== p || e.hp <= 0) continue;
@@ -286,8 +343,8 @@ G.morph = function (S, u, nt, x, y) {
 
 // ---------- visão / névoa ----------
 G.updateVision = function (S) {
-  var N = S.map.N, T = G.TILE;
-  for (var p = 0; p < 2; p++) {
+  var N = S.map.N, T = G.TILE, np = S.players.length;
+  for (var p = 0; p < np; p++) {
     var vis = new Uint8Array(N * N), spot = new Uint8Array(N * N), ex = S.explored[p];
     for (var i = 0; i < S.ents.length; i++) {
       var e = S.ents[i];
@@ -303,10 +360,19 @@ G.updateVision = function (S) {
     if (S.players[p].reveal > S.time) { vis.fill(1); ex.fill(1); }
     S.vis[p] = vis; S.spot[p] = spot;
   }
+  // aliados compartilham a visão
+  if (np > 2) {
+    var raw = S.vis.map(function (v) { return v.slice(); });
+    for (var a = 0; a < np; a++) for (var b = 0; b < np; b++) {
+      if (a === b || G.foe(S, a, b)) continue;
+      var va = S.vis[a], vb = raw[b], ea = S.explored[a];
+      for (var k2 = 0; k2 < va.length; k2++) if (vb[k2]) { va[k2] = 1; ea[k2] = 1; }
+    }
+  }
 };
 
 G.seenBy = function (S, p, e) {
-  if (e.o === p) return true;
+  if (e.o === p || !G.foe(S, e.o, p)) return true;
   var N = S.map.N, tx = Math.floor(e.x / G.TILE), ty = Math.floor(e.y / G.TILE);
   if (tx < 0 || ty < 0 || tx >= N || ty >= N) return false;
   if (!S.vis[p][ty * N + tx]) return false;
@@ -337,8 +403,9 @@ G.acquire = function (S, e, radius) {
   var T = G.TYPES[e.t], best = null, bd = 1e9;
   for (var i = 0; i < S.ents.length; i++) {
     var t = S.ents[i];
-    if (t.o === e.o || t.hp <= 0 || !G.canHit(T, t) || !G.seenBy(S, e.o, t)) continue;
+    if (!G.foe(S, t.o, e.o) || t.hp <= 0 || !G.canHit(T, t) || !G.seenBy(S, e.o, t)) continue;
     var d = G.distTo(e, t);
+    if (G.TYPES[t.t].wall) d += 160; // muralhas só quando não há coisa melhor
     if (d > radius) continue;
     if (T.minRange && d < T.minRange) continue;
     // prioriza unidades armadas a prédios passivos
@@ -376,9 +443,25 @@ G.damage = function (S, tgt, amt, src) {
     G.addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, r: TT.size * (TT.building ? 2.2 : 1.6), f: S.players[tgt.o].f, life: TT.building ? 1.1 : 0.7 });
     S.players[tgt.o].lost++;
     if (src && src.o !== undefined) S.players[src.o].killed++;
-    if (TT.role === 'hq') S.winner = 1 - tgt.o;
+    if (TT.role === 'hq') G.eliminate(S, tgt.o);
     if (TT.role === 'extB') G.msg(S, tgt.o, 'Um extrator foi destruído!');
   }
+};
+
+G.eliminate = function (S, p) {
+  var pl = S.players[p]; if (pl.out) return;
+  pl.out = true;
+  // o que sobrou do jogador desaba
+  for (var i = 0; i < S.ents.length; i++) { var e = S.ents[i]; if (e.o === p && e.hp > 0) { e.hp = 0; if (G.TYPES[e.t].building) G.addFx(S, { k: 'boom', x: e.x, y: e.y, r: G.TYPES[e.t].size * 1.5, f: pl.f, life: 0.9 }); } }
+  if (S.players.length > 2) { G.msg(S, -1, G.FACTIONS[pl.f].short + ' (' + (pl.name || 'Jogador ' + (p + 1)) + ') foi eliminado!'); }
+  var alive = {};
+  for (var q = 0; q < S.players.length; q++) if (!S.players[q].out) alive[S.team[q]] = 1;
+  var teams = Object.keys(alive);
+  if (teams.length <= 1) S.winner = teams.length ? +teams[0] : S.team[p] === 0 ? 1 : 0;
+};
+G.unwall = function (S, e) {
+  var N = S.map.N, tx = Math.floor(e.x / G.TILE), ty = Math.floor(e.y / G.TILE), k = ty * N + tx;
+  if (S.map.wallAt && S.map.wallAt[k] === e.id) { S.map.solid[k] = 0; S.map.wallAt[k] = 0; }
 };
 
 // ---------- passo da simulação ----------
@@ -390,21 +473,21 @@ G.step = function (S) {
 
   // economia
   if (S.tick % 20 === 0) {
-    for (var p = 0; p < 2; p++) {
-      var pl = S.players[p], inc = G.BASE_INCOME;
+    for (var p = 0; p < S.players.length; p++) {
+      var pl = S.players[p], inc = G.BASE_INCOME; if (pl.out) { pl.rate = 0; continue; }
       for (var i = 0; i < ents.length; i++) { var e = ents[i]; if (e.o === p && e.hp > 0 && G.TYPES[e.t].income) inc += G.TYPES[e.t].income; }
       pl.credits += inc * (pl.ai ? G.AI_LEVELS[pl.ai.level].income : 1);
       pl.rate = inc;
     }
   }
   // produção
-  for (var pp = 0; pp < 2; pp++) { var P0 = S.players[pp]; if (P0.strikeCd > 0) P0.strikeCd = Math.max(0, P0.strikeCd - dt); }
+  for (var pp = 0; pp < S.players.length; pp++) { var P0 = S.players[pp]; if (P0.strikeCd > 0) P0.strikeCd = Math.max(0, P0.strikeCd - dt); }
   for (var bi = 0; bi < ents.length; bi++) {
     var hq = ents[bi]; if (hq.hp <= 0) continue;
     var HT = G.TYPES[hq.t], P = S.players[hq.o], pp = hq.o;
     if (hq.bp < 1) { // em construção
       var add = dt / HT.build; hq.bp = Math.min(1, hq.bp + add); hq.hp = Math.min(HT.hp, hq.hp + HT.hp * 0.9 * add);
-      if (hq.bp >= 1) { G.msg(S, pp, HT.name + ' pronto.'); G.addFx(S, { k: 'spawn', x: hq.x, y: hq.y, f: P.f, life: 0.6 }); }
+      if (hq.bp >= 1 && !HT.wall) { G.msg(S, pp, HT.name + ' pronto.'); G.addFx(S, { k: 'spawn', x: hq.x, y: hq.y, f: P.f, life: 0.6 }); }
       continue;
     }
     if (hq.upg) {
@@ -430,10 +513,9 @@ G.step = function (S) {
   if (S.time - S.lastVent > G.VENT_EVERY && S.map.vents.length < G.MAX_VENTS) {
     S.lastVent = S.time;
     var N = S.map.N, r = S.map.r;
-    if (G.addVentPair(S.map, 4 + Math.floor(r() * (N - 8)), 4 + Math.floor(r() * (N / 2)))) {
-      var v1 = S.map.vents[S.map.vents.length - 2], v2 = S.map.vents[S.map.vents.length - 1];
-      v1.born = v2.born = S.time;
-      G.addFx(S, { k: 'vent', x: v1.x, y: v1.y, life: 2 }); G.addFx(S, { k: 'vent', x: v2.x, y: v2.y, life: 2 });
+    var nv = G.addVentPair(S.map, 4 + Math.floor(r() * (N - 8)), 4 + Math.floor(r() * (N / 2)));
+    if (nv) {
+      for (var vi = S.map.vents.length - nv; vi < S.map.vents.length; vi++) { var v1 = S.map.vents[vi]; v1.born = S.time; G.addFx(S, { k: 'vent', x: v1.x, y: v1.y, life: 2 }); }
       G.msg(S, -1, 'Uma nova fenda de éter entrou em erupção!');
     }
   }
@@ -455,7 +537,7 @@ G.step = function (S) {
       S.shells.splice(s, 1);
       for (var k = 0; k < ents.length; k++) {
         var t = ents[k];
-        if (t.o === sh.o || t.hp <= 0 || G.TYPES[t.t].air) continue;
+        if (!G.foe(S, t.o, sh.o) || t.hp <= 0 || G.TYPES[t.t].air) continue;
         var d = Math.hypot(t.x - sh.x, t.y - sh.y);
         if (d < sh.splash + G.TYPES[t.t].size * 0.5) G.damage(S, t, sh.dmg * (d < sh.splash * 0.4 ? 1 : 0.6), { o: sh.o, id: sh.src });
       }
@@ -470,7 +552,7 @@ G.step = function (S) {
       var spec = G.FACTIONS[st.f].strike;
       for (var w = 0; w < ents.length; w++) {
         var tg = ents[w];
-        if (tg.o === st.o || tg.hp <= 0) continue;
+        if (!G.foe(S, tg.o, st.o) || tg.hp <= 0) continue;
         if (Math.hypot(tg.x - st.x, tg.y - st.y) < spec.radius + G.TYPES[tg.t].size * 0.5) G.damage(S, tg, spec.dmg, { o: st.o });
       }
       G.addFx(S, { k: 'strike', x: st.x, y: st.y, r: spec.radius, f: st.f, life: 1.2 });
@@ -491,7 +573,7 @@ G.step = function (S) {
   // remove mortos
   if (S.tick % 10 === 0) {
     var alive = [];
-    for (var a2 = 0; a2 < ents.length; a2++) { if (ents[a2].hp > 0) alive.push(ents[a2]); else delete S.byId[ents[a2].id]; }
+    for (var a2 = 0; a2 < ents.length; a2++) { if (ents[a2].hp > 0) alive.push(ents[a2]); else { if (G.TYPES[ents[a2].t].wall) G.unwall(S, ents[a2]); delete S.byId[ents[a2].id]; } }
     S.ents = alive;
     for (var vv = 0; vv < S.map.vents.length; vv++) { var ve = S.map.vents[vv]; if (ve.by && !S.byId[ve.by]) ve.by = 0; }
   }
@@ -515,11 +597,11 @@ G.think = function (S, e, dt) {
     if (T.mine && e.bp >= 1 && (S.tick + e.scan) % 2 === 0) {
       for (var mi = 0; mi < S.ents.length; mi++) {
         var me = S.ents[mi], MT = G.TYPES[me.t];
-        if (me.o === e.o || me.hp <= 0 || MT.air || MT.building || Math.hypot(me.x - e.x, me.y - e.y) > T.mine.trigger + MT.size / 2) continue;
+        if (!G.foe(S, me.o, e.o) || me.hp <= 0 || MT.air || MT.building || Math.hypot(me.x - e.x, me.y - e.y) > T.mine.trigger + MT.size / 2) continue;
         e.hp = 0; e.dead = true;
         G.addFx(S, { k: 'boom', x: e.x, y: e.y, r: T.mine.splash * 0.6, f: S.players[e.o].f, life: 0.9 });
-        for (var mj = 0; mj < S.ents.length; mj++) { var v = S.ents[mj]; if (v.o !== e.o && v.hp > 0 && !G.TYPES[v.t].air) { var dd = Math.hypot(v.x - e.x, v.y - e.y); if (dd < T.mine.splash) G.damage(S, v, T.mine.dmg * (1 - dd / T.mine.splash * 0.6), e); } }
-        G.msg(S, 1 - e.o, 'Cuidado: mina inimiga!');
+        for (var mj = 0; mj < S.ents.length; mj++) { var v = S.ents[mj]; if (G.foe(S, v.o, e.o) && v.hp > 0 && !G.TYPES[v.t].air) { var dd = Math.hypot(v.x - e.x, v.y - e.y); if (dd < T.mine.splash) G.damage(S, v, T.mine.dmg * (1 - dd / T.mine.splash * 0.6), e); } }
+        G.msgFoes(S, e.o, 'Cuidado: mina inimiga!');
         return;
       }
     }
@@ -534,7 +616,7 @@ G.think = function (S, e, dt) {
     var hurt = null, hd = 1e9;
     for (var hi = 0; hi < S.ents.length; hi++) {
       var a = S.ents[hi], AT = G.TYPES[a.t];
-      if (a.o !== e.o || a.hp <= 0 || a === e || AT.building || a.hp >= AT.hp) continue;
+      if (G.foe(S, a.o, e.o) || a.hp <= 0 || a === e || AT.building || a.hp >= AT.hp) continue;
       var ad = Math.hypot(a.x - e.x, a.y - e.y);
       if (ad <= T.healRange) { a.hp = Math.min(AT.hp, a.hp + T.heal * 0.5); if (S.tick % 20 === 0) G.addFx(S, { k: 'heal', x: a.x, y: a.y, f: S.players[e.o].f, life: 0.6 }); }
       else if (ad < 240 && ad < hd) { hd = ad; hurt = a; }
@@ -545,6 +627,11 @@ G.think = function (S, e, dt) {
   if (tgt && (tgt.hp <= 0 || !G.seenBy(S, e.o, tgt))) { tgt = null; e.target = 0; }
   if (o && o.k === 'attack' && !tgt) { e.order = null; o = null; }
 
+  // trombou numa muralha inimiga: derruba
+  if (e.wallHit) {
+    var wh = S.byId[e.wallHit]; e.wallHit = 0;
+    if (armed && !tgt && wh && wh.hp > 0 && G.foe(S, wh.o, e.o) && G.canHit(T, wh)) { tgt = wh; e.target = wh.id; }
+  }
   // procura alvos quando não está numa ordem de mover pura
   if (armed && !tgt && (!o || o.k === 'amove' || o.k === 'patrol') && (S.tick + e.scan) % 5 === 0) {
     var radius = o ? T.range + 60 : Math.max(T.range, G.visionOf(S, e) * 0.8);
@@ -570,7 +657,7 @@ G.think = function (S, e, dt) {
       return;
     }
     // persegue
-    if (e.repath <= 0 || !e.path) { e.path = T.air ? [{ x: tgt.x, y: tgt.y }] : G.findPath(S.map, e.x, e.y, tgt.x, tgt.y); e.repath = 0.8; }
+    if (e.repath <= 0 || !e.path) { e.path = T.air ? [{ x: tgt.x, y: tgt.y }] : G.findPath(S.map, e.x, e.y, tgt.x, tgt.y, S.team[e.o]); e.repath = 0.8; }
     e.repath -= dt;
     G.followPath(S, e, dt);
     return;
@@ -578,7 +665,7 @@ G.think = function (S, e, dt) {
 
   if (!o) return;
   if (o.k === 'move' || o.k === 'amove' || o.k === 'patrol') {
-    if (!e.path) { e.path = T.air ? [{ x: o.x, y: o.y }] : G.findPath(S.map, e.x, e.y, o.x, o.y); }
+    if (!e.path) { e.path = T.air ? [{ x: o.x, y: o.y }] : G.findPath(S.map, e.x, e.y, o.x, o.y, S.team[e.o]); }
     var arrived = G.followPath(S, e, dt);
     if (arrived) {
       if (o.k === 'patrol') { var tx = o.x, ty = o.y; o.x = o.ox; o.y = o.oy; o.ox = tx; o.oy = ty; e.path = null; }
@@ -605,9 +692,14 @@ G.moveToward = function (S, e, x, y, dt) {
   e.ang += Math.max(-0.35, Math.min(0.35, da));
   var nx = e.x + dx / d * Math.min(sp, d), ny = e.y + dy / d * Math.min(sp, d);
   if (!T.air) {
-    var Tl = G.TILE;
-    if (!G.isFree(S.map, Math.floor(nx / Tl), Math.floor(e.y / Tl))) nx = e.x;
-    if (!G.isFree(S.map, Math.floor(nx / Tl), Math.floor(ny / Tl))) ny = e.y;
+    var Tl = G.TILE, tm = S.team[e.o], M = S.map;
+    // olha um pouco à frente: muralha inimiga no caminho vira alvo
+    var lx = Math.floor((e.x + dx / d * (T.size / 2 + 10)) / Tl), ly = Math.floor((e.y + dy / d * (T.size / 2 + 10)) / Tl), lk = ly * M.N + lx;
+    if (M.solid[lk] >= 3 && M.solid[lk] - 3 !== tm) e.wallHit = M.wallAt[lk];
+    var bx = Math.floor(nx / Tl), by0 = Math.floor(e.y / Tl);
+    if (!G.isFree(M, bx, by0, tm)) { if (M.solid[by0 * M.N + bx] >= 3) e.wallHit = M.wallAt[by0 * M.N + bx]; nx = e.x; }
+    var bx2 = Math.floor(nx / Tl), by = Math.floor(ny / Tl);
+    if (!G.isFree(M, bx2, by, tm)) { if (M.solid[by * M.N + bx2] >= 3) e.wallHit = M.wallAt[by * M.N + bx2]; ny = e.y; }
   }
   e.x = nx; e.y = ny;
 };
@@ -630,12 +722,13 @@ G.separate = function (S) {
         var b = list[m]; if (b === a || b.hp <= 0) continue;
         var TB = G.TYPES[b.t];
         if (!!TA.air !== !!TB.air) continue;
+        if (TB.wall && !G.foe(S, a.o, b.o)) continue; // passa pela muralha do próprio time
         var min = (TA.size + TB.size) * 0.5 + 2, dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
         if (d >= min) continue;
         if (d < 0.01) { dx = (a.id % 7) - 3 + 0.5; dy = (a.id % 5) - 2 + 0.5; d = Math.hypot(dx, dy); }
         var push = (min - d) * (TB.building ? 1 : 0.5);
         var nx = a.x + dx / d * push, ny = a.y + dy / d * push;
-        if (TA.air || G.isFree(S.map, Math.floor(nx / G.TILE), Math.floor(ny / G.TILE))) { a.x = nx; a.y = ny; }
+        if (TA.air || G.isFree(S.map, Math.floor(nx / G.TILE), Math.floor(ny / G.TILE), S.team[a.o])) { a.x = nx; a.y = ny; }
       }
     }
   }

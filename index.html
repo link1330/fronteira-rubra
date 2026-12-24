@@ -166,6 +166,25 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card{background:linear-gradient(180deg,#1f1d1c,#141211);border:1px solid var(--edge);box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .opt{background:#1d1a18;border-color:rgba(255,255,255,.08)}.opt.sel{background:rgba(255,179,71,.12);border-color:var(--amber)}
 .go{background:linear-gradient(180deg,#ffc36a,#f08a2c);color:#1a0d04}
+/* ---------- sala online ---------- */
+.lobby{display:flex;flex-direction:column;gap:6px;margin:12px 0 10px}
+.slot{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-radius:12px;background:#1d1a18;border:1px solid rgba(255,255,255,.08)}
+.slot.me{border-color:rgba(255,179,71,.55)}
+.slot.open{opacity:.7;border-style:dashed}
+.slot .dot{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+.slot .sn{flex:1;min-width:0;display:flex;flex-direction:column}.slot .sn b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slot .sn small{font-size:11.5px;color:var(--mut)}
+.slot .tm{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}.slot .tm.t0{background:rgba(79,214,255,.15);color:#8fe4ff}.slot .tm.t1{background:rgba(255,90,74,.15);color:#ff9d8f}
+.slot .fbtn{display:flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border-radius:9px;font-size:12.5px;font-weight:600}
+.slot .fbtn .ico{width:15px;height:15px}
+.slot .fbtn.fac.aurora{background:rgba(79,214,255,.14);color:#9fe8ff}.slot .fbtn.fac.nyx{background:rgba(180,107,255,.16);color:#d3b0ff}
+.slot .fbtn:disabled{opacity:.85;cursor:default}
+.slot .fbtn.x,.slot .fbtn.lv{padding:0 8px;background:rgba(255,255,255,.07);color:var(--ink)}
+@media (max-width:600px){.slot{gap:6px;padding:7px 6px 7px 8px}.slot .sn small{font-size:10.5px}.slot .fbtn{padding:0 7px;font-size:11.5px}.slot .fbtn.add span{display:none}.slot .tm{font-size:10px;padding:2px 5px}}
+.lobopts{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg button{flex:1;min-height:36px;padding:0 8px;border-radius:9px;background:#1d1a18;border:1px solid rgba(255,255,255,.08);font-size:12.5px}
+.seg button.on{background:rgba(255,179,71,.16);border-color:var(--amber);color:#ffd9a8}
+.seg button:disabled{cursor:default}
+.go.off{opacity:.55}
 .acct{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:1px solid var(--line);background:var(--glass);border-radius:999px;min-height:44px;z-index:2}
 .av{width:32px;height:32px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#3a1a10;font-weight:700;object-fit:cover}
 .av.g{background:#fff;color:#4285f4}
@@ -239,22 +258,26 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <!-- online -->
 <div id="pOnline" class="panel">
   <div class="card">
-    <h2>Online com amigo</h2>
-    <p>Você cria a sala e manda o link. Quando seu amigo abrir o link no celular ou no PC, a partida começa.</p>
+    <h2>Online com amigos</h2>
+    <p>Sala para até 4 jogadores. Você cria a sala e manda o link; quem abrir entra direto. Os lugares vazios podem ficar com o computador.</p>
     <div id="onStep1">
-      <div class="row">
-        <button class="opt fac-aurora sel" data-ofac="aurora"><b>Consórcio Aurora</b><small>Você joga com os humanos</small></button>
-        <button class="opt fac-nyx" data-ofac="nyx"><b>Enxame Nyx</b><small>Você joga com os alienígenas</small></button>
-      </div>
       <button class="go" id="onCreate">Criar sala</button>
     </div>
     <div id="onStep2" hidden>
-      <p>Mande este link para o seu amigo:</p>
-      <div class="linkbox"><input id="onLink" readonly><button id="onCopy">Copiar</button></div>
-      <a id="onWa" class="ghost" style="display:block;text-align:center;text-decoration:none;color:inherit" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+      <div id="onShare">
+        <div class="linkbox"><input id="onLink" readonly aria-label="Link da sala"><button id="onCopy">Copiar</button></div>
+        <a id="onWa" class="ghost" style="display:block;text-align:center;text-decoration:none;color:inherit" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+      </div>
+      <div class="lobby" id="lobby"></div>
+      <div class="lobopts">
+        <div class="seg"><button data-lm="ffa">Todos contra todos</button><button data-lm="2v2">2 contra 2</button></div>
+        <div class="seg"><button data-lb="rand">Mapa aleatório</button><button data-lb="marte">Deserto</button><button data-lb="verde">Rios</button><button data-lb="cinza">Cinzas</button></div>
+      </div>
+      <button class="go" id="lobStart">Começar partida</button>
+      <p class="mut" id="lobWait" hidden>Esperando o anfitrião começar a partida… Toque na sua facção para trocar.</p>
     </div>
     <div class="status" id="onStatus" hidden></div>
-    <button class="ghost" id="onBack">Voltar</button>
+    <button class="ghost" id="onBack">Sair da sala</button>
   </div>
 </div>
 
@@ -306,11 +329,11 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <div id="pHelp" class="panel">
   <div class="card help">
     <h2>Como jogar</h2>
-    <p>Destrua o quartel-general inimigo (Centro de Comando ou Ninho-Mãe) para vencer.</p>
+    <p>Destrua o quartel-general inimigo (Centro de Comando ou Ninho-Mãe) para vencer. Online dá para jogar em até 4: todos contra todos (vence o último QG de pé) ou 2 contra 2 (aliados dividem a visão e atravessam as muralhas um do outro).</p>
     <h3>Economia</h3>
     <ul><li>Fendas de éter brilham em laranja. Treine um <b>Extrator</b> (ou <b>Sifão</b>) no QG, leve até uma fenda e toque em <b>Instalar</b>: ele gera energia.</li><li>Novas fendas entram em erupção durante a partida.</li></ul>
     <h3>Base em módulos</h3>
-    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Selecione um Quartel ou Fábrica e toque em <b>Melhorar</b> para liberar médicos, drones, tanques e artilharia.</li></ul>
+    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Selecione um Quartel ou Fábrica e toque em <b>Melhorar</b> para liberar médicos, drones, tanques e artilharia.</li><li><b>Muralha</b> (aba Módulos): toque onde ela começa e depois onde termina para erguer uma linha. Ela bloqueia o caminho dos inimigos, que precisam derrubá-la; suas tropas e as dos aliados passam por ela. Só dá para construir onde suas tropas enxergam.</li></ul>
     <h3>Relíquias</h3>
     <ul><li>Relíquias antigas brilham pelo mapa. A primeira unidade que encostar ganha um poder: cura, escudo, energia, visão ou raios.</li><li><b>Minas</b> andam até o local, se enterram e ficam invisíveis. <b>Médicos</b> curam quem está perto.</li></ul>
     <h3>Celular</h3>

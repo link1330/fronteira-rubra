@@ -19,21 +19,32 @@ G.BIOMES = {
   cinza: { name: 'Planície de cinzas' }
 };
 G.BIOME_KEYS = Object.keys(G.BIOMES);
-G.makeMap = function (seed, biome) {
+// cópias simétricas de um tile: 2 (espelho pelo centro) ou 4 (também pelos eixos) conforme o número de jogadores
+G.mirrors = function (map, x, y) {
+  var N = map.N, out = [[x, y], [N - 1 - x, N - 1 - y]];
+  if (map.sym === 4) out.push([N - 1 - x, y], [x, N - 1 - y]);
+  return out;
+};
+G.makeMap = function (seed, biome, np) {
   if (!G.BIOMES[biome]) biome = G.BIOME_KEYS[(seed >>> 0) % G.BIOME_KEYS.length];
-  var N = G.MAP, r = G.rng(seed), solid = new Uint8Array(N * N);
-  var bases = [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }];
+  var four = (np || 2) > 2;
+  var N = four ? 72 : G.MAP, r = G.rng(seed), solid = new Uint8Array(N * N);
+  // 4 jogadores: um em cada canto (0 e 1 em cantos opostos, como no 2 contra 2)
+  var bases = four ? [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }, { x: N - 8, y: 7 }, { x: 7, y: N - 8 }] : [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }];
+  if (four && np === 3) bases = bases.slice(0, 3);
+  var allB = four ? [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }, { x: N - 8, y: 7 }, { x: 7, y: N - 8 }] : bases;
   function farFromBases(x, y, d) {
-    for (var i = 0; i < 2; i++) { var b = bases[i]; if (Math.hypot(x - b.x, y - b.y) < d) return false; }
+    for (var i = 0; i < allB.length; i++) { var b = allB[i]; if (Math.hypot(x - b.x, y - b.y) < d) return false; }
     return true;
   }
+  var mm = { N: N, sym: four ? 4 : 2 };
   function set(x, y) {
     if (x < 0 || y < 0 || x >= N || y >= N) return;
     if (!farFromBases(x, y, 9)) return;
-    solid[y * N + x] = 1; solid[(N - 1 - y) * N + (N - 1 - x)] = 1;
+    G.mirrors(mm, x, y).forEach(function (q) { solid[q[1] * N + q[0]] = 1; });
   }
   // aglomerados de rocha
-  var blobs = 16 + Math.floor(r() * 6);
+  var blobs = four ? 11 + Math.floor(r() * 4) : 16 + Math.floor(r() * 6);
   for (var b = 0; b < blobs; b++) {
     var cx = Math.floor(r() * N), cy = Math.floor(r() * N / 2 + r() * N / 2);
     var rad = 1.5 + r() * 3.2;
@@ -45,10 +56,19 @@ G.makeMap = function (seed, biome) {
   }
   // garante a diagonal central livre (corredor)
   for (var i = 0; i < N; i++) for (var w = -1; w <= 1; w++) {
-    var xx = i + w; if (xx >= 0 && xx < N) { solid[i * N + xx] = 0; }
+    var xx = i + w; if (xx >= 0 && xx < N) { solid[i * N + xx] = 0; if (four) solid[i * N + (N - 1 - xx)] = 0; }
   }
   // rio sinuoso cruzando o meio do mapa (2 = água: bloqueia tropas terrestres, não bloqueia voadores)
-  if (biome === 'verde') {
+  if (biome === 'verde' && four) {
+    // dois rios em cruz: cada base fica num quadrante, com vaus para atravessar
+    var ph4 = r() * 6, c4 = (N - 1) / 2;
+    for (var qy = 1; qy < N - 1; qy++) for (var qx = 1; qx < N - 1; qx++) {
+      var wv1 = Math.sin(qy * 0.2 + ph4) * 1.6, wv2 = Math.sin(qx * 0.2 + ph4) * 1.6;
+      var onA = Math.abs(qx - c4 - wv1) < 1.4, onB = Math.abs(qy - c4 - wv2) < 1.4;
+      var fA = Math.abs(qy - c4) < 3 || Math.abs(Math.abs(qy - c4) - 18) < 2.5, fB = Math.abs(qx - c4) < 3 || Math.abs(Math.abs(qx - c4) - 18) < 2.5;
+      if ((onA && !fA) || (onB && !fB)) solid[qy * N + qx] = 2;
+    }
+  } else if (biome === 'verde') {
     var ph = r() * 6, amp = 2.5 + r() * 2;
     for (var ry = 1; ry < N - 1; ry++) for (var rx = 1; rx < N - 1; rx++) {
       var sd = rx + ry - (N - 1), td = rx - ry, wave = Math.sin(td * 0.16 + 0) * amp + Math.sin(td * 0.37) * 1.2;
@@ -60,15 +80,22 @@ G.makeMap = function (seed, biome) {
   // bordas sólidas
   for (var k = 0; k < N; k++) { solid[k] = solid[(N - 1) * N + k] = solid[k * N] = solid[k * N + N - 1] = 1; }
 
-  var map = { seed: seed, biome: biome, N: N, solid: solid, bases: bases, vents: [], r: r, ventSeq: 0 };
+  var map = { seed: seed, biome: biome, N: N, solid: solid, bases: bases, vents: [], r: r, ventSeq: 0, sym: mm.sym, wallAt: new Int32Array(N * N) };
   // fendas iniciais (5 pares espelhados), algumas perto de cada base
-  var spots = [[12, 6], [6, 13], [18, 16], [26, 9], [9, 27]];
+  var spots = four ? [[12, 6], [6, 13], [17, 15], [24, 8], [8, 24]] : [[12, 6], [6, 13], [18, 16], [26, 9], [9, 27]];
   for (var s = 0; s < spots.length; s++) G.addVentPair(map, spots[s][0] + Math.floor(r() * 3 - 1), spots[s][1] + Math.floor(r() * 3 - 1));
   return map;
 };
 
-G.isFree = function (map, tx, ty) {
-  return tx > 0 && ty > 0 && tx < map.N - 1 && ty < map.N - 1 && !map.solid[ty * map.N + tx];
+// team (opcional): as muralhas do próprio time deixam passar (funcionam como portão)
+G.isFree = function (map, tx, ty, team) {
+  if (!(tx > 0 && ty > 0 && tx < map.N - 1 && ty < map.N - 1)) return false;
+  var v = map.solid[ty * map.N + tx];
+  return !v || (v >= 3 && team !== undefined && v - 3 === team);
+};
+G.setWall = function (map, tx, ty, team, id) {
+  var k = ty * map.N + tx; if (map.solid[k] && map.solid[k] < 3) return;
+  map.solid[k] = 3 + team; if (map.wallAt) map.wallAt[k] = id;
 };
 
 G.addVentPair = function (map, tx, ty) {
@@ -76,37 +103,38 @@ G.addVentPair = function (map, tx, ty) {
   function ok(x, y) {
     if (!G.isFree(map, x, y)) return false;
     for (var i = 0; i < map.vents.length; i++) if (Math.abs(map.vents[i].tx - x) + Math.abs(map.vents[i].ty - y) < 4) return false;
-    for (var b = 0; b < 2; b++) if (Math.hypot(map.bases[b].x - x, map.bases[b].y - y) < 4) return false;
+    for (var b = 0; b < map.bases.length; b++) if (Math.hypot(map.bases[b].x - x, map.bases[b].y - y) < 4) return false;
     return true;
   }
   // procura um tile livre próximo
   for (var tries = 0; tries < 40; tries++) {
     var x = tx + (tries ? Math.floor(map.r() * 7 - 3) : 0), y = ty + (tries ? Math.floor(map.r() * 7 - 3) : 0);
-    var mx = N - 1 - x, my = N - 1 - y;
-    if (ok(x, y) && ok(mx, my) && (x !== mx || y !== my)) {
-      map.vents.push({ id: ++map.ventSeq, tx: x, ty: y, x: (x + 0.5) * G.TILE, y: (y + 0.5) * G.TILE, by: 0, born: 0 });
-      map.vents.push({ id: ++map.ventSeq, tx: mx, ty: my, x: (mx + 0.5) * G.TILE, y: (my + 0.5) * G.TILE, by: 0, born: 0 });
-      return true;
+    var cp = G.mirrors(map, x, y), good = true;
+    for (var c = 0; c < cp.length && good; c++) { if (!ok(cp[c][0], cp[c][1])) good = false; for (var c2 = 0; c2 < c; c2++) if (Math.abs(cp[c][0] - cp[c2][0]) + Math.abs(cp[c][1] - cp[c2][1]) < 4) good = false; }
+    if (good) {
+      for (var c3 = 0; c3 < cp.length; c3++) map.vents.push({ id: ++map.ventSeq, tx: cp[c3][0], ty: cp[c3][1], x: (cp[c3][0] + 0.5) * G.TILE, y: (cp[c3][1] + 0.5) * G.TILE, by: 0, born: 0 });
+      return cp.length;
     }
   }
-  return false;
+  return 0;
 };
 
 // A* em grade 8-direções, sem cortar quinas de rocha. Retorna lista de pontos (px).
-G.findPath = function (map, sx, sy, ex, ey) {
+G.findPath = function (map, sx, sy, ex, ey, team) {
   var N = map.N, T = G.TILE;
   var s = { x: Math.floor(sx / T), y: Math.floor(sy / T) }, e = { x: Math.floor(ex / T), y: Math.floor(ey / T) };
-  if (!G.isFree(map, e.x, e.y)) {
+  function pass(x, y) { return G.isFree(map, x, y, team) || (team !== undefined && x > 0 && y > 0 && x < N - 1 && y < N - 1 && map.solid[y * N + x] >= 3); }
+  if (!G.isFree(map, e.x, e.y, team)) {
     // destino bloqueado: procura o tile livre mais perto
     var best = null, bd = 1e9;
     for (var rr = 1; rr < 8 && !best; rr++)
       for (var dy = -rr; dy <= rr; dy++) for (var dx = -rr; dx <= rr; dx++) {
-        if (G.isFree(map, e.x + dx, e.y + dy)) { var d = dx * dx + dy * dy; if (d < bd) { bd = d; best = { x: e.x + dx, y: e.y + dy }; } }
+        if (G.isFree(map, e.x + dx, e.y + dy, team)) { var d = dx * dx + dy * dy; if (d < bd) { bd = d; best = { x: e.x + dx, y: e.y + dy }; } }
       }
     if (!best) return null;
     e = best; ex = (e.x + 0.5) * T; ey = (e.y + 0.5) * T;
   }
-  if (!G.isFree(map, s.x, s.y)) return [{ x: ex, y: ey }];
+  if (!pass(s.x, s.y)) return [{ x: ex, y: ey }];
   if (s.x === e.x && s.y === e.y) return [{ x: ex, y: ey }];
   var size = N * N, g = new Float32Array(size).fill(1e9), from = new Int32Array(size).fill(-1), closed = new Uint8Array(size);
   var open = [], si = s.y * N + s.x, ei = e.y * N + e.x;
@@ -117,7 +145,7 @@ G.findPath = function (map, sx, sy, ex, ey) {
   g[si] = 0; push(si, h(si));
   var dirs = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
   var found = false, iter = 0;
-  while (open.length && iter++ < 6000) {
+  while (open.length && iter++ < 9000) {
     var cur = pop()[1];
     if (closed[cur]) continue;
     if (cur === ei) { found = true; break; }
@@ -125,9 +153,9 @@ G.findPath = function (map, sx, sy, ex, ey) {
     var cx = cur % N, cy = (cur / N) | 0;
     for (var k = 0; k < 8; k++) {
       var nx = cx + dirs[k][0], ny = cy + dirs[k][1];
-      if (!G.isFree(map, nx, ny)) continue;
-      if (dirs[k][2] > 1 && (!G.isFree(map, cx + dirs[k][0], cy) || !G.isFree(map, cx, cy + dirs[k][1]))) continue;
-      var ni = ny * N + nx, ng = g[cur] + dirs[k][2];
+      if (!pass(nx, ny)) continue;
+      if (dirs[k][2] > 1 && (!G.isFree(map, cx + dirs[k][0], cy, team) || !G.isFree(map, cx, cy + dirs[k][1], team))) continue;
+      var ni = ny * N + nx, ng = g[cur] + dirs[k][2] + (G.isFree(map, nx, ny, team) ? 0 : 14);
       if (ng < g[ni]) { g[ni] = ng; from[ni] = cur; push(ni, ng + h(ni)); }
     }
   }
@@ -141,7 +169,7 @@ G.findPath = function (map, sx, sy, ex, ey) {
     var far = idx;
     for (var j = pts.length - 1; j > idx; j--) {
       var px = (pts[j] % N + 0.5) * T, py = (((pts[j] / N) | 0) + 0.5) * T;
-      if (G.lineFree(map, ax, ay, px, py)) { far = j; break; }
+      if (G.lineFree(map, ax, ay, px, py, team)) { far = j; break; }
     }
     var fx = (pts[far] % N + 0.5) * T, fy = (((pts[far] / N) | 0) + 0.5) * T;
     out.push({ x: fx, y: fy }); ax = fx; ay = fy; idx = far + 1;
@@ -150,14 +178,14 @@ G.findPath = function (map, sx, sy, ex, ey) {
   return out;
 };
 
-G.lineFree = function (map, x0, y0, x1, y1) {
+G.lineFree = function (map, x0, y0, x1, y1, team) {
   var T = G.TILE, d = Math.hypot(x1 - x0, y1 - y0), steps = Math.ceil(d / (T / 3));
   for (var i = 1; i <= steps; i++) {
     var x = x0 + (x1 - x0) * i / steps, y = y0 + (y1 - y0) * i / steps;
     // verifica com folga lateral para não raspar nas rochas
     for (var o = -1; o <= 1; o += 2) {
-      if (!G.isFree(map, Math.floor((x + o * 7) / T), Math.floor(y / T))) return false;
-      if (!G.isFree(map, Math.floor(x / T), Math.floor((y + o * 7) / T))) return false;
+      if (!G.isFree(map, Math.floor((x + o * 7) / T), Math.floor(y / T), team)) return false;
+      if (!G.isFree(map, Math.floor(x / T), Math.floor((y + o * 7) / T), team)) return false;
     }
   }
   return true;

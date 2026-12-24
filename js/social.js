@@ -154,7 +154,7 @@ var G = window.G || (window.G = {});
     panel('pFriends', 0);
     G.App.hostFor(function (room) {
       db.collection('invites').add({ from: So.user.uid, fromName: So.prof.name, to: fid, room: room, t: now() }).then(function (ref) {
-        G.App.onlineStatus('Chamando ' + f.name + '… Quando ele aceitar, a partida começa. Deixe esta tela aberta.');
+        G.App.onlineStatus('Chamando ' + f.name + '… Quando aceitar, entra na sala. Deixe esta tela aberta.');
         setTimeout(function () { ref.delete().catch(function () { }); }, 180000);
       }).catch(function () { G.App.onlineStatus('Não deu para enviar o convite. Mande o link acima para ' + f.name + '.'); });
     });

@@ -229,6 +229,12 @@ G.whenThree = function (cb) {
       mats.glow = new T3.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
       mats.selMe = new T3.MeshBasicMaterial({ map: tex.ring, color: '#7dff9a', transparent: true, depthWrite: false, opacity: 0.9 });
       mats.selEn = new T3.MeshBasicMaterial({ map: tex.ring, color: '#ff5a4a', transparent: true, depthWrite: false, opacity: 0.9 });
+      mats.selAl = new T3.MeshBasicMaterial({ map: tex.ring, color: '#4fd6ff', transparent: true, depthWrite: false, opacity: 0.9 });
+      // marca de cor do jogador no chão (partidas com 3 ou 4)
+      mats.pc = G.PCOLORS.map(function (c) { return new T3.MeshBasicMaterial({ map: tex.ring, color: c, transparent: true, depthWrite: false, opacity: 0.55, toneMapped: false }); });
+      mats.ghostOk = new T3.MeshBasicMaterial({ color: '#7dff9a', transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false });
+      mats.ghostNo = new T3.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false });
+      R.geoTile = new T3.BoxGeometry(0.94, 0.5, 0.94); R.geoTile.translate(0, 0.25, 0);
       mats.hpBg = new T3.SpriteMaterial({ color: '#000000', opacity: 0.65, transparent: true, depthTest: false });
       mats.hp = ['#ff4a3a', '#ffd24a', '#5dff8f'].map(function (c) { return new T3.SpriteMaterial({ color: c, depthTest: false }); });
       R.geoRing = new T3.PlaneGeometry(1, 1); R.geoRing.rotateX(-Math.PI / 2);
@@ -253,7 +259,7 @@ G.whenThree = function (cb) {
     N = S.map.N;
     fogData = new Uint8Array(N * N * 4);
     fogTex = new T3.DataTexture(fogData, N, N, T3.RGBAFormat); fogTex.magFilter = T3.LinearFilter; fogTex.minFilter = T3.LinearFilter; fogTex.needsUpdate = true;
-    objs.clear(); fxObjs = []; ventObjs.clear(); pingObjs = []; relicObjs.clear(); ghostObj = null;
+    objs.clear(); fxObjs = []; ventObjs.clear(); pingObjs = []; relicObjs.clear(); ghostObj = null; ghostTiles = [];
     if (terrain) terrain.geometry.dispose();
     buildTerrain(S.map);
     R.ready = true;
@@ -345,7 +351,11 @@ G.whenThree = function (cb) {
     // escala do visual conforme o tamanho
     var vis = T.building ? (T.role === 'hq' ? 1.0 : 1.05) : 1.15;
     inner.scale.setScalar(vis);
-    var ring = new T3.Mesh(R.geoRing, e.o === R.me ? mats.selMe : mats.selEn);
+    var ring = new T3.Mesh(R.geoRing, e.o === R.me ? mats.selMe : G.foe(S, e.o, R.me) ? mats.selEn : mats.selAl);
+    if (S.players.length > 2 && !T.wall && T.role !== 'mineB') { // cor do dono sempre visível
+      var pm = new T3.Mesh(R.geoRing, mats.pc[e.o % mats.pc.length]), ps = T.size * K * (T.building ? 1.25 : 1.5);
+      pm.scale.set(ps, 1, ps); pm.position.y = 0.025; g.add(pm);
+    }
     var rs = T.size * K * (T.building ? 1.5 : 1.9); ring.scale.set(rs, 1, rs); ring.position.y = 0.03; ring.visible = false; g.add(ring);
     var hpBg = new T3.Sprite(mats.hpBg), hp = new T3.Sprite(mats.hp[2]); hp.center.set(0, 0.5);
     var bw = Math.max(0.45, T.size * K * 1.4), top = T.building ? (T.role === 'hq' ? 1.5 : 1.15) : (T.air ? 0.55 : 0.95);
@@ -618,7 +628,16 @@ G.whenThree = function (cb) {
     });
     relicObjs.forEach(function (o, id) { if (!seen[id]) { disposeObj(o); relicObjs.delete(id); } });
   }
+  var ghostTiles = [];
   function syncGhost(ui) {
+    var gt = ui.ghostTiles && ui.pending && ui.pending.indexOf('place:') === 0 ? ui.ghostTiles : [];
+    for (var gi = 0; gi < Math.max(gt.length, ghostTiles.length); gi++) {
+      var gm = ghostTiles[gi];
+      if (gi >= gt.length) { if (gm) gm.visible = false; continue; }
+      if (!gm) { gm = new T3.Mesh(R.geoTile, mats.ghostOk); scene.add(gm); ghostTiles[gi] = gm; }
+      var wx = (gt[gi][0] + 0.5) * G.TILE, wy = (gt[gi][1] + 0.5) * G.TILE;
+      gm.visible = true; gm.material = gt[gi][2] ? mats.ghostOk : mats.ghostNo; gm.position.set(wx * K, R.h(wx, wy), wy * K);
+    }
     var g = ui.ghost;
     if (!g) { if (ghostObj) ghostObj.visible = false; return; }
     if (!ghostObj) { ghostObj = new T3.Mesh(R.geoRing, new T3.MeshBasicMaterial({ map: tex.ring, transparent: true, depthWrite: false, toneMapped: false })); scene.add(ghostObj); }
@@ -730,7 +749,10 @@ G.whenThree = function (cb) {
       var e = S.ents[i]; if (e.hp <= 0) continue;
       if (e.o !== me && !G.seenBy(S, me, e)) continue;
       var sz = G.TYPES[e.t].building ? 4 : 2.5;
-      x.fillStyle = e.o === me ? '#6dff9a' : '#ff5a5a'; x.fillRect(e.x * sc - sz / 2, e.y * sc - sz / 2, sz, sz);
+      var many = S.players.length > 2;
+      x.fillStyle = e.o === me ? '#6dff9a' : many ? G.PCOLORS[e.o % 4] : (G.foe(S, e.o, me) ? '#ff5a5a' : '#4fd6ff');
+      if (G.TYPES[e.t].wall) { x.fillStyle = e.o === me ? '#b8f5c8' : G.foe(S, e.o, me) ? '#ffa0a0' : '#a8e8ff'; sz = cs; }
+      x.fillRect(e.x * sc - sz / 2, e.y * sc - sz / 2, sz, sz);
     }
     var c = view.corners();
     x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 1; x.beginPath();
