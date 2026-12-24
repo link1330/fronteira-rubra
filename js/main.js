@@ -194,6 +194,7 @@
         if (Array.isArray(c.ids)) ok.ids = c.ids.slice(0, 60).map(Number);
         ['x', 'y', 'tid', 'id', 'x0', 'y0', 'x1', 'y1'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) ok[k] = c[k]; });
         if (typeof c.t === 'string') ok.t = c.t;
+        if (c.k === 'wpn' || c.k === 'arm') ok.k = c.k;
         G.issue(A.S, idx, ok);
       }
       return;
@@ -592,6 +593,23 @@
         };
         bar.appendChild(b);
       });
+      // pesquisas: armas e blindagem das tropas
+      G.RES_KEYS.forEach(function (rk) {
+        var RK = G.RES[rk], b = document.createElement('button');
+        b.className = 'ub mod resb'; b.dataset.r = rk;
+        b.title = G.resName(f, rk) + ': ' + (rk === 'wpn' ? '+20% de dano por nível' : '-15% de dano recebido por nível') + ' para soldados, robôs e veículos';
+        var ic = document.createElement('span'); ic.className = 'ri'; ic.innerHTML = G.ICON[RK.icon]; b.appendChild(ic);
+        var n = document.createElement('span'); n.className = 'n'; b.appendChild(n);
+        var co = document.createElement('span'); co.className = 'c'; b.appendChild(co);
+        var pg = document.createElement('span'); pg.className = 'pg'; b.appendChild(pg);
+        b.onclick = function () {
+          var S = A.S, P = S.players[A.me], cur = (P.lvl && P.lvl[rk]) || 0, why = G.resBlock(S, A.me, rk);
+          if (why) { toast(why); G.Voice.say(why, f); return; }
+          if (P.credits < RK.cost[cur]) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', f); return; }
+          A.cmd({ c: 'research', k: rk }); toast('Pesquisando ' + G.resName(f, rk) + ' nível ' + (cur + 1) + '…');
+        };
+        bar.appendChild(b);
+      });
       upgradables().forEach(function (ub) {
         var T = G.TYPES[ub.t], b = document.createElement('button'), alien = G.FACTIONS[f].kind === 'alien';
         b.className = 'ub mod upb'; b.dataset.u = ub.id; b.title = (alien ? 'Evoluir ' : 'Melhorar ') + T.name + ': mais unidades no limite, produção mais rápida e unidades novas';
@@ -705,6 +723,14 @@
     if (A.ui.tab === 'b') { var us = upgradables().map(function (e) { return e.id; }).join(','); if (us !== upSig) buildBar(); }
     var counts = P.qc || {}, prog = P.qp || {};
     document.querySelectorAll('#buildBar .ub').forEach(function (b) {
+      if (b.dataset.r) {
+        var rk = b.dataset.r, RK = G.RES[rk], cur = (P.lvl && P.lvl[rk]) || 0, rp = (P.res && P.res[rk]) || 0, maxed = cur >= RK.max;
+        b.querySelector('.n').textContent = G.resName(P.f, rk) + ' ' + (maxed ? 'máx.' : 'nv.' + (cur + 1));
+        b.querySelector('.c').innerHTML = maxed ? '+' + Math.round(cur * RK.step * 100) + '%' : rp ? Math.floor(rp * 100) + '%' : G.ICON.bolt + RK.cost[cur];
+        b.querySelector('.pg').style.width = rp ? Math.min(100, rp * 100) + '%' : '0';
+        b.classList.toggle('on', !!rp); b.classList.toggle('off', !rp && (maxed || !!G.resBlock(S, A.me, rk) || P.credits < RK.cost[cur]));
+        return;
+      }
       if (b.dataset.u) { var ue = S.byId[b.dataset.u]; if (!ue) return; var UT2 = G.TYPES[ue.t]; b.classList.toggle('off', !ue.upg && P.credits < UT2.up.cost); b.classList.toggle('on', !!ue.upg); b.querySelector('.pg').style.width = ue.upg ? Math.min(100, ue.upg * 100) + '%' : '0'; if (ue.upg) b.querySelector('.c').textContent = Math.floor(ue.upg * 100) + '%'; return; }
       if (b.dataset.m) { var MT = G.TYPES[b.dataset.m]; b.classList.toggle('off', P.credits < MT.cost); b.classList.toggle('on', A.ui.pending === 'place:' + b.dataset.m); return; }
       var t = b.dataset.t; if (!t) return;

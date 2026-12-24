@@ -121,6 +121,15 @@ G.issue = function (S, p, c) {
       if (!made && why2 && !pl.ai) G.msg(S, p, why2);
       return;
     }
+    case 'research': {
+      var RK = G.RES[c.k]; if (!RK) return;
+      if (!pl.res) pl.res = {}; if (!pl.lvl) pl.lvl = {};
+      var cur = pl.lvl[c.k] || 0, why3 = G.resBlock(S, p, c.k);
+      if (why3) { if (!pl.ai) G.msg(S, p, why3); return; }
+      if (pl.credits < RK.cost[cur]) { if (!pl.ai) G.msg(S, p, 'Energia insuficiente.'); return; }
+      pl.credits -= RK.cost[cur]; pl.res[c.k] = 0.001;
+      return;
+    }
     case 'upgrade': {
       var ub = S.byId[c.id], UT = ub && G.TYPES[ub.t];
       if (!ub || ub.o !== p || ub.hp <= 0 || !UT.up || ub.lv >= 2 || ub.bp < 1 || ub.upg) return;
@@ -431,10 +440,23 @@ G.fire = function (S, e, tgt) {
   }
 };
 
+// motivo para não poder pesquisar agora (ou null)
+G.resBlock = function (S, p, k) {
+  var pl = S.players[p], RK = G.RES[k], cur = (pl.lvl && pl.lvl[k]) || 0;
+  if (cur >= RK.max) return G.resName(pl.f, k) + ' já está no nível máximo.';
+  if (pl.res && pl.res[k]) return G.resName(pl.f, k) + ' já está sendo pesquisado.';
+  var barr = false, adv = false;
+  for (var i = 0; i < S.ents.length; i++) { var e = S.ents[i], T = G.TYPES[e.t]; if (e.o !== p || e.hp <= 0 || e.bp < 1) continue; if (T.role === 'barr') barr = true; if ((T.role === 'barr' || T.role === 'fact') && (e.lv || 1) >= 2) adv = true; }
+  if (!barr) return 'Construa um ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + ' para pesquisar.';
+  if (cur >= 2 && !adv) return 'O nível 3 exige ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + ' ou ' + G.TYPES[G.typeOf(pl.f, 'fact')].name + ' melhorado.';
+  return null;
+};
 G.damage = function (S, tgt, amt, src) {
   if (tgt.hp <= 0) return;
   var owner = S.players[tgt.o];
   if (owner.shield > S.time) amt *= 0.5;
+  if (src && src.o !== undefined && src.id !== undefined && S.players[src.o].lvl) amt *= 1 + (S.players[src.o].lvl.wpn || 0) * G.RES.wpn.step;
+  if (owner.lvl && owner.lvl.arm && !G.TYPES[tgt.t].building) amt *= 1 - owner.lvl.arm * G.RES.arm.step;
   tgt.hp -= amt; tgt.hit = 0.15;
   if (G.TYPES[tgt.t].building && src && (!owner.alertT || S.time - owner.alertT > 25)) { owner.alertT = S.time; G.msg(S, tgt.o, 'Base sob ataque!'); }
   if (src && src.o !== undefined) tgt.lastAttacker = src.id;
@@ -482,7 +504,18 @@ G.step = function (S) {
     }
   }
   // produção
-  for (var pp = 0; pp < S.players.length; pp++) { var P0 = S.players[pp]; if (P0.strikeCd > 0) P0.strikeCd = Math.max(0, P0.strikeCd - dt); }
+  for (var pp = 0; pp < S.players.length; pp++) {
+    var P0 = S.players[pp]; if (P0.strikeCd > 0) P0.strikeCd = Math.max(0, P0.strikeCd - dt);
+    if (P0.res) for (var rk in P0.res) {
+      if (!P0.res[rk]) continue;
+      var lv0 = (P0.lvl && P0.lvl[rk]) || 0;
+      P0.res[rk] += dt / G.RES[rk].time[lv0];
+      if (P0.res[rk] >= 1) {
+        P0.res[rk] = 0; P0.lvl[rk] = lv0 + 1;
+        G.msg(S, pp, G.resName(P0.f, rk) + ' nível ' + (lv0 + 1) + ' pronto! ' + (rk === 'wpn' ? 'Suas tropas causam mais dano.' : 'Suas tropas resistem mais.'));
+      }
+    }
+  }
   for (var bi = 0; bi < ents.length; bi++) {
     var hq = ents[bi]; if (hq.hp <= 0) continue;
     var HT = G.TYPES[hq.t], P = S.players[hq.o], pp = hq.o;

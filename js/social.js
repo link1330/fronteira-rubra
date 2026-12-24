@@ -24,10 +24,11 @@ var G = window.G || (window.G = {});
     if (c) { pendingCode = { code: c[1], by: c[2] }; try { sessionStorage.setItem('fr-code', JSON.stringify(pendingCode)); } catch (e) { } history.replaceState(null, '', location.pathname + location.search); return; }
     var m = /^#amigo-([A-Za-z0-9]{10,64})$/.exec(location.hash);
     if (!m) return;
-    pendingFriend = m[1];
+    pendingFriend = m[1]; try { sessionStorage.setItem('fr-friend', m[1]); } catch (e) { }
     history.replaceState(null, '', location.pathname + location.search);
   }
-  try { if (!pendingCode) pendingCode = JSON.parse(sessionStorage.getItem('fr-code') || 'null'); } catch (e) { }
+  try { if (!pendingCode) pendingCode = JSON.parse(sessionStorage.getItem('fr-code') || 'null'); if (!pendingFriend) pendingFriend = sessionStorage.getItem('fr-friend') || null; } catch (e) { }
+  function clearPendingFriend() { pendingFriend = null; try { sessionStorage.removeItem('fr-friend'); } catch (e) { } }
   readFriendHash();
   addEventListener('hashchange', function () { readFriendHash(); if (pendingFriend && So.access) handlePendingFriend(); if (pendingCode && So.user && !So.access) resolveAccess(); });
 
@@ -50,7 +51,8 @@ var G = window.G || (window.G = {});
     if (So.access) return;
     var T = {
       loading: ['Verificando seu acesso…', ''],
-      login: pendingCode ? ['Você recebeu um convite!', 'Entre com sua conta Google para aceitar o convite e começar a jogar.'] : ['Jogo só para convidados', 'Entre com sua conta Google. Se você recebeu um link de convite, abra o link primeiro.'],
+      login: pendingCode || pendingFriend ? ['Você recebeu um convite!', 'Entre com sua conta Google. Seu amigo vai receber um aviso para te aceitar.'] : ['Jogo só para convidados', 'Entre com sua conta Google. Se você recebeu um link de convite, abra o link primeiro.'],
+      requested: ['Pedido enviado!', 'Pedimos para ' + (So.reqTo || 'seu amigo') + ' te aceitar. Assim que aceitar, o jogo libera sozinho. Pode deixar esta tela aberta.'],
       noinvite: ['Sua conta ainda não foi liberada', 'Peça ao administrador um link de convite e abra o link neste aparelho. Conta: ' + ((So.user && So.user.email) || '')],
       badcode: ['Esse convite não vale mais', 'O link foi desativado. Peça um novo link de convite ao administrador.'],
       banned: ['Conta bloqueada', 'Esta conta foi bloqueada pelo administrador.'],
@@ -58,7 +60,7 @@ var G = window.G || (window.G = {});
     }[why] || ['Verificando seu acesso…', ''];
     $('gateT').textContent = T[0]; $('gateS').textContent = T[1];
     $('gateIn').hidden = why !== 'login'; $('gateRetry').hidden = why !== 'error';
-    $('gateOut').hidden = ['noinvite', 'badcode', 'banned'].indexOf(why) < 0;
+    $('gateOut').hidden = ['noinvite', 'badcode', 'banned', 'requested'].indexOf(why) < 0;
   }
   $('gateIn').onclick = function () { So.login(); };
   $('gateOut').onclick = function () { So.logout(); setTimeout(So.login, 300); };
@@ -121,7 +123,11 @@ var G = window.G || (window.G = {});
       return db.collection('allowed').doc(uid).get().then(function (d) {
         if (d.exists) return granted();
         if (pendingCode) return redeem();
-        setAccess(false, 'noinvite');
+        watchAllowed();
+        if (pendingFriend && pendingFriend !== uid) { var to = pendingFriend; clearPendingFriend(); return sendRequest(to).then(function () { setAccess(false, 'requested'); }, function () { setAccess(false, 'noinvite'); }); }
+        return db.collection('requests').doc(uid).get().then(function (r) {
+          if (r.exists) { So.reqTo = r.data().toName || ''; setAccess(false, 'requested'); } else setAccess(false, 'noinvite');
+        }, function () { setAccess(false, 'noinvite'); });
       });
     }).catch(function () { setAccess(false, 'error'); });
   }
@@ -132,17 +138,64 @@ var G = window.G || (window.G = {});
       granted(pc.by);
     }, function () { setAccess(false, 'badcode'); });
   }
+  // quem está esperando: entra sozinho quando for aceito
+  var allowUnsub = null;
+  function watchAllowed() {
+    if (allowUnsub) return;
+    allowUnsub = db.collection('allowed').doc(So.user.uid).onSnapshot(function (d) {
+      if (d.exists && !So.access) { toast('Você foi aceito! Bem-vindo ao jogo.'); G.Snd && G.Snd.init && G.Snd.init(); G.Snd && G.Snd.play && G.Snd.play('alert'); granted(); }
+    }, function () { });
+    unsub.push(function () { if (allowUnsub) allowUnsub(); allowUnsub = null; });
+  }
+  // pedido de amizade: fica guardado até o dono do link aceitar ou recusar
+  function sendRequest(to) {
+    return db.collection('users').doc(to).get().then(function (d) {
+      if (!d.exists) throw new Error('nouser');
+      So.reqTo = d.data().name || '';
+      return db.collection('requests').doc(So.user.uid).set({ to: to, toName: So.reqTo, name: So.prof.name, photo: So.prof.photo || '', t: now(), has: So.access === true });
+    });
+  }
+  So.reqs = {};
+  function listenRequests() {
+    unsub.push(db.collection('requests').where('to', '==', So.user.uid).onSnapshot(function (qs) {
+      var fresh = [];
+      qs.docChanges().forEach(function (ch) {
+        var id = ch.doc.id;
+        if (ch.type === 'removed') { delete So.reqs[id]; return; }
+        So.reqs[id] = Object.assign({ uid: id }, ch.doc.data());
+        if (ch.type === 'added') fresh.push(So.reqs[id]);
+      });
+      paintFriends();
+      if (fresh.length) {
+        G.Snd && G.Snd.init && G.Snd.init(); G.Snd && G.Snd.play && G.Snd.play('alert');
+        var r = fresh[0];
+        if (!(G.App && G.App.S)) confirmBox('<b>' + esc(r.name) + '</b> abriu seu link e quer ser seu amigo.' + (r.has ? '' : (So.admin ? '<br><small>Ao aceitar, ele também ganha acesso ao jogo.</small>' : '')), 'Aceitar', function () { acceptReq(r); }, function () { });
+        else toast(r.name + ' quer ser seu amigo. Veja em Amigos depois da partida.');
+      }
+    }, function () { }));
+  }
+  function acceptReq(r) {
+    var steps = Promise.resolve();
+    if (!r.has && So.admin) steps = db.collection('allowed').doc(r.uid).set({ code: 'amigo', by: So.user.uid, t: now(), name: r.name });
+    steps.then(function () {
+      addFriend(r.uid, r.name, true);
+      return db.collection('requests').doc(r.uid).delete();
+    }).then(function () {
+      toast(r.name + ' agora é seu amigo!' + (!r.has && !So.admin ? ' Ele ainda precisa ser liberado pelo administrador para jogar.' : ''));
+    }).catch(function (e) { toast('Não deu para aceitar (' + (e.code || e.message) + ').'); });
+  }
+  function declineReq(r) { db.collection('requests').doc(r.uid).delete().catch(function () { }); }
   var listening = false;
   function granted(friendWith) {
     if (pendingCode && !friendWith) { friendWith = pendingCode.by; pendingCode = null; try { sessionStorage.removeItem('fr-code'); } catch (e) { } }
     setAccess(true);
-    if (!listening) { listening = true; listenFriends(); listenInvites(); }
+    if (!listening) { listening = true; listenFriends(); listenInvites(); listenRequests(); }
     if (friendWith && friendWith !== So.user.uid && !So.friends[friendWith]) addFriend(friendWith, 'O administrador', true);
     handlePendingFriend(); loadMyStats();
   }
 
   function onLogout() {
-    listening = false; setAccess(false, 'login');
+    listening = false; So.reqs = {}; setAccess(false, 'login');
     unsub.forEach(function (f) { f(); }); unsub = [];
     for (var k in fUnsub) fUnsub[k](); fUnsub = {}; So.friends = {};
     clearInterval(beat); So.user = So.prof = null; So.admin = false;
@@ -167,13 +220,11 @@ var G = window.G || (window.G = {});
   function handlePendingFriend() {
     if (!pendingFriend || (So.user && !So.access)) return;
     if (!So.user) { showAcctMsg('Entre com sua conta Google para aceitar o convite de amizade.'); return; }
-    var fid = pendingFriend; pendingFriend = null;
+    var fid = pendingFriend; clearPendingFriend();
     if (fid === So.user.uid) { openFriends(); toast('Esse é o seu próprio link de convite. Mande para um amigo!'); return; }
-    db.collection('users').doc(fid).get().then(function (d) {
-      if (!d.exists) { toast('Convite inválido: jogador não encontrado.'); return; }
-      var p = d.data();
-      confirmBox('Adicionar <b>' + esc(p.name) + '</b> como amigo?', 'Adicionar', function () { addFriend(fid, p.name); });
-    });
+    if (So.friends[fid]) { toast('Vocês já são amigos.'); return; }
+    if (So.reqs[fid]) { acceptReq(So.reqs[fid]); return; } // ele já tinha pedido: aceita
+    sendRequest(fid).then(function () { toast('Pedido de amizade enviado para ' + So.reqTo + '. Quando aceitar, aparece na sua lista.'); }, function () { toast('Convite inválido: jogador não encontrado.'); });
   }
   function addFriend(fid, name, quiet) {
     var me = So.user.uid, t = now(), batch = db.batch();
@@ -424,9 +475,22 @@ var G = window.G || (window.G = {});
     list.sort(function (a, b) { return (isOn(b) - isOn(a)) || ((b.lastSeen || 0) - (a.lastSeen || 0)); });
     var n = list.filter(isOn).length;
     $('friendsBtn').querySelector('span:not(.bi)').textContent = list.length ? n + ' de ' + list.length + ' online' : 'Convide pelo link';
+    var rq = Object.keys(So.reqs).map(function (k) { return So.reqs[k]; }), rbox = $('frReqs'); rbox.innerHTML = '';
+    if (rq.length) {
+      var h3 = document.createElement('h3'); h3.textContent = 'Pedidos de amizade (' + rq.length + ')'; rbox.appendChild(h3);
+      rq.forEach(function (r) {
+        var el = document.createElement('div'); el.className = 'fr';
+        el.innerHTML = avatar(r) + '<div class="fi"><b>' + esc(r.name) + '</b><small>' + (r.has ? 'quer ser seu amigo' : So.admin ? 'quer ser seu amigo e entrar no jogo' : 'quer ser seu amigo (o administrador libera o acesso)') + '</small></div>';
+        var y = document.createElement('button'); y.className = 'fbtn go2'; y.textContent = 'Aceitar'; y.onclick = function () { acceptReq(r); };
+        var n2 = document.createElement('button'); n2.className = 'fbtn x'; n2.textContent = '✕'; n2.setAttribute('aria-label', 'Recusar'); n2.onclick = function () { declineReq(r); };
+        el.appendChild(y); el.appendChild(n2); rbox.appendChild(el);
+      });
+    }
     $('frHead').textContent = list.length ? 'Seus amigos · ' + list.length + (n ? ' · ' + n + ' online agora' : '') : 'Seus amigos';
     // faixa de amigos no menu principal
     var mf = $('mfList'); mf.innerHTML = ''; $('mfCount').textContent = list.length ? (n ? '● ' + n + ' online' : 'ninguém online') : '';
+    var old = document.querySelector('.mfh .rq'); if (old) old.remove();
+    if (rq.length) { var bq = document.createElement('button'); bq.type = 'button'; bq.className = 'rq'; bq.textContent = rq.length + (rq.length === 1 ? ' pedido' : ' pedidos'); bq.onclick = openFriends; $('mfAll').before(bq); }
     if (!list.length) mf.innerHTML = '<p class="mfe">Você ainda não tem amigos. Toque em <b>Ver todos</b> para mandar seu link de convite. Quem jogar online com você também vira amigo.</p>';
     list.slice(0, 12).forEach(function (f) {
       var on = isOn(f), play = on && f.status === 'jogando', c = document.createElement('button');

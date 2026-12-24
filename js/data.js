@@ -37,7 +37,7 @@ G.FACTIONS = {
 G.TYPES = {
   // ---------- Consórcio Aurora ----------
   aur_fuz:   { f: 'aurora', role: 'inf',   name: 'Fuzileiro',       desc: 'Infantaria versátil. Atinge alvos aéreos.',
-               cost: 60,  build: 3, hp: 60,  speed: 56, range: 150, dmg: 8,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
+               cost: 60,  build: 3, hp: 78,  speed: 56, range: 150, dmg: 9,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
   aur_onix:  { f: 'aurora', role: 'heavy', name: 'Blindado Ônix',   desc: 'Tanque pesado de assalto. Só alvos terrestres.',
                cost: 180, build: 7, hp: 270, speed: 40, range: 170, dmg: 30, rof: 1.4, vision: 210, air: false, hitAir: false, hitGround: true, size: 21 },
   aur_falc:  { f: 'aurora', role: 'scout', name: 'Drone Falcão',    desc: 'Batedor aéreo desarmado. Marca alvos e aumenta o alcance da artilharia.',
@@ -78,7 +78,7 @@ G.TYPES = {
                desc: 'Crista de carapaça que bloqueia os inimigos e se regenera. Suas criaturas atravessam. Toque no início e no fim da linha.',
                hp: 380, range: 0, dmg: 0, rof: 1, vision: 70, size: 30 },
   nyx_rast:  { f: 'nyx', role: 'inf',   name: 'Caçador',        desc: 'Guerreiro humanoide ágil. Dispara espinhos de plasma contra ar e terra.',
-               cost: 55,  build: 3, hp: 54,  speed: 66, range: 125, dmg: 9,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
+               cost: 55,  build: 3, hp: 70,  speed: 66, range: 125, dmg: 10,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
   nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Gigante humanoide couraçado. Curto alcance e dano brutal com as garras.',
                cost: 190, build: 7, hp: 310, speed: 37, range: 110, dmg: 38, rof: 1.3, vision: 200, air: false, hitAir: false, hitGround: true, size: 22 },
   nyx_esp:   { f: 'nyx', role: 'scout', name: 'Esporo Alado',   desc: 'Batedor voador com ferrão leve. Marca alvos para a artilharia.',
@@ -119,6 +119,14 @@ G.PRODUCER = { ext: ['hq', 1], inf: ['barr', 1], scout: ['barr', 2], medic: ['ba
 G.POWER_CAP = 750; G.POWER_POP = 8;
 G.UP_POP = 6;          // cada Quartel/Fábrica melhorado sustenta mais unidades
 G.UP_SPEED = 1.3;      // e produz mais rápido
+// Pesquisas do jogador (valem para todas as tropas: soldados, robôs, veículos e criaturas)
+// wpn = armas: +20% de dano por nível; arm = blindagem: -15% de dano recebido por nível. O nível 3 exige Quartel ou Fábrica melhorado.
+G.RES = {
+  wpn: { max: 3, step: 0.2, cost: [200, 325, 450], time: [25, 32, 40], names: { humano: 'Armamento', alien: 'Ferrões' }, icon: 'attack' },
+  arm: { max: 3, step: 0.15, cost: [200, 325, 450], time: [25, 32, 40], names: { humano: 'Blindagem', alien: 'Carapaça' }, icon: 'army' }
+};
+G.RES_KEYS = ['wpn', 'arm'];
+G.resName = function (f, k) { return G.RES[k].names[G.FACTIONS[f].kind === 'alien' ? 'alien' : 'humano']; };
 G.MOD_RANGE = 300;     // distância máxima de um módulo novo até a base
 G.MOD_NAMES = { hq: 'QG', barr: 'Quartel', fact: 'Fábrica' };
 

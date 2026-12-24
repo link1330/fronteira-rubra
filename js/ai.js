@@ -40,6 +40,12 @@ G.aiThink = function (S, p, dt) {
   else if (mods.barr.length < 2 && S.time > 320 && pl.credits > 450) busy = place('barr') || true;
   else if (mods.fact.length < 2 && S.time > 420 && pl.credits > 550) busy = place('fact') || true;
 
+  // ----- pesquisas: armas e blindagem (o fácil só o primeiro nível) -----
+  if (S.time > 150 && !(pl.res && (pl.res.wpn || pl.res.arm))) {
+    var capR = lv.strike ? 3 : 1, rks = G.RES_KEYS.slice().sort(function (x1, x2) { return ((pl.lvl && pl.lvl[x1]) || 0) - ((pl.lvl && pl.lvl[x2]) || 0); });
+    for (var ri = 0; ri < rks.length; ri++) { var curR = (pl.lvl && pl.lvl[rks[ri]]) || 0; if (curR < capR && !G.resBlock(S, p, rks[ri]) && pl.credits > G.RES[rks[ri]].cost[curR] + 60) { G.issue(S, p, { c: 'research', k: rks[ri] }); break; } }
+  }
+
   // ----- economia -----
   if (!lv.wavesOnly) {
     var freeVents = S.map.vents.filter(function (v) { return !(v.by && S.byId[v.by]); });

@@ -208,7 +208,7 @@ G.packState = function (S, forP, full) {
   var msgs = S.msgs.slice(S.netMsgIdx[forP] || 0).filter(function (m) { return m.p === forP || m.p === -1; }).map(function (m) { return m.text; });
   S.netMsgIdx[forP] = S.msgs.length;
   var out = { k: 's', tm: Math.round(S.time * 100) / 100, w: S.winner, e: e, fx: fx, m: msgs,
-    me: { cr: Math.floor(P.credits), qc: P.qc, qp: P.qp, cap: P.cap, pc: P.popCap, sh: Math.max(0, Math.round((P.shield || 0) - S.time)), rv: Math.max(0, Math.round((P.reveal || 0) - S.time)), sc: Math.round(P.strikeCd), inc: P.rate || 0 },
+    me: { cr: Math.floor(P.credits), qc: P.qc, qp: P.qp, cap: P.cap, pc: P.popCap, sh: Math.max(0, Math.round((P.shield || 0) - S.time)), rv: Math.max(0, Math.round((P.reveal || 0) - S.time)), sc: Math.round(P.strikeCd), inc: P.rate || 0, lv: [(P.lvl && P.lvl.wpn) || 0, (P.lvl && P.lvl.arm) || 0], rs: [Math.round(((P.res && P.res.wpn) || 0) * 100) / 100, Math.round(((P.res && P.res.arm) || 0) * 100) / 100] },
     st: S.players.map(function (q) { return [q.lost, q.killed, q.out ? 1 : 0]; }) };
   out.r = (S.relics || []).map(function (r) { return [r.id, G.RELIC_KEYS.indexOf(r.k), Math.round(r.x), Math.round(r.y)]; });
   if (full) out.v = S.map.vents.map(function (v) { return [v.id, v.tx, v.ty, v.by]; });
@@ -241,6 +241,7 @@ G.applyState = function (C, s, me) {
   for (var f = 0; f < s.fx.length; f++) { var fx = s.fx[f]; fx.age = 0; C.fx.push(fx); }
   var P = C.players[me]; P.credits = s.me.cr; P.qc = s.me.qc; P.qp = s.me.qp; P.cap = s.me.cap; P.popCap = s.me.pc; P.shield = s.me.sh ? s.tm + s.me.sh : 0; P.reveal = s.me.rv ? s.tm + s.me.rv : 0;
   C.relics = (s.r || []).map(function (r) { return { id: r[0], k: G.RELIC_KEYS[r[1]], x: r[2], y: r[3] }; }); P.strikeCd = s.me.sc; P.rate = s.me.inc;
+  if (s.me.lv) { P.lvl = { wpn: s.me.lv[0], arm: s.me.lv[1] }; P.res = { wpn: s.me.rs[0], arm: s.me.rs[1] }; }
   for (var q = 0; q < s.st.length && q < C.players.length; q++) { C.players[q].lost = s.st[q][0]; C.players[q].killed = s.st[q][1]; C.players[q].out = !!s.st[q][2]; }
   // muralhas também bloqueiam no espelho (para a prévia de construção)
   var sol = C.map.solid, wa = C.map.wallAt;
