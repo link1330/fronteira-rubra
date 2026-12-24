@@ -1,0 +1,461 @@
+// Modelos 3D das unidades, montados em código a partir de formas simples.
+// Cada modelo vira poucas malhas (corpo + luzes + partes animadas) para rodar bem no celular.
+// Convenção: a unidade olha para +X, Y é para cima, 1 unidade = 1 tile (32 px).
+var G = window.G || (window.G = {});
+
+G.buildModels = function (THREE) {
+  var V = THREE.Vector3, Q = THREE.Quaternion, E = THREE.Euler, M4 = THREE.Matrix4;
+
+  function Part() { this.b = []; this.g = []; }
+  Part.prototype.add = function (geo, color, p, r, s, glow) {
+    var m = new M4().compose(new V(p[0], p[1], p[2]), new Q().setFromEuler(new E(r ? r[0] : 0, r ? r[1] : 0, r ? r[2] : 0)), new V(s ? s[0] : 1, s ? s[1] : 1, s ? s[2] : 1));
+    geo.applyMatrix4(m);
+    (glow ? this.g : this.b).push({ g: geo, c: color });
+    return this;
+  };
+  Part.prototype.box = function (w, h, d, c, p, r, glow) { return this.add(new THREE.BoxGeometry(w, h, d), c, p, r, null, glow); };
+  Part.prototype.cyl = function (rt, rb, h, c, p, r, seg, glow) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg || 10), c, p, r, null, glow); };
+  Part.prototype.sph = function (rad, c, p, s, glow, seg) { return this.add(new THREE.SphereGeometry(rad, seg || 12, Math.max(6, (seg || 12) * 0.7 | 0)), c, p, null, s, glow); };
+  Part.prototype.cone = function (rad, h, c, p, r, seg, glow) { return this.add(new THREE.ConeGeometry(rad, h, seg || 8), c, p, r, null, glow); };
+  Part.prototype.torus = function (R, t, c, p, r, glow) { return this.add(new THREE.TorusGeometry(R, t, 6, 24), c, p, r, null, glow); };
+  Part.prototype.ico = function (rad, c, p, s, r) { return this.add(new THREE.IcosahedronGeometry(rad, 0), c, p, r, s); };
+
+  function merge(list) {
+    if (!list.length) return null;
+    var n = 0, i;
+    for (i = 0; i < list.length; i++) { if (list[i].g.index) list[i].g = list[i].g.toNonIndexed(); n += list[i].g.attributes.position.count; }
+    var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), o = 0, c = new THREE.Color();
+    for (i = 0; i < list.length; i++) {
+      var a = list[i].g.attributes, cnt = a.position.count;
+      pos.set(a.position.array, o * 3); nor.set(a.normal.array, o * 3);
+      c.set(list[i].c);
+      for (var k = 0; k < cnt; k++) { col[(o + k) * 3] = c.r; col[(o + k) * 3 + 1] = c.g; col[(o + k) * 3 + 2] = c.b; }
+      o += cnt; list[i].g.dispose();
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeBoundingSphere();
+    return g;
+  }
+  function done(part) { return { body: merge(part.b), glow: merge(part.g) }; }
+
+  // ---------- paletas ----------
+  var AU = { armor: '#e4eaef', armor2: '#b4c0cb', mid: '#7d8a96', dark: '#39434d', black: '#1b2026', glow: '#5fe3ff', warm: '#ffb347', red: '#ff3b30', white: '#eafcff' };
+  var NY = { shell: '#6b2f9c', shell2: '#9450cf', dark: '#2b1142', flesh: '#b4588d', bone: '#e9dcc8', glow: '#7dffb0', glow2: '#d2ff5c', mem: '#a77ae0', warm: '#ffb347' };
+  var H = Math.PI / 2;
+
+  var M = {};
+
+  // ======================= CONSÓRCIO AURORA =======================
+  // Fuzileiro
+  (function () {
+    var b = new Part();
+    b.box(0.2, 0.1, 0.2, AU.mid, [0, 0.34, 0]);                       // cintura
+    b.box(0.2, 0.22, 0.28, AU.armor, [0.01, 0.48, 0]);                 // tronco
+    b.box(0.05, 0.14, 0.2, AU.armor2, [0.11, 0.48, 0]);                // peitoral
+    b.box(0.13, 0.08, 0.11, AU.armor, [0, 0.58, 0.16]); b.box(0.13, 0.08, 0.11, AU.armor, [0, 0.58, -0.16]); // ombreiras
+    b.box(0.11, 0.2, 0.2, AU.dark, [-0.14, 0.5, 0]);                   // mochila
+    b.sph(0.095, AU.armor, [0.02, 0.67, 0], [1, 1.05, 0.95]);           // capacete
+    b.box(0.2, 0.06, 0.06, AU.dark, [0.12, 0.46, 0.15], [0, 0, -0.3]); // braço
+    b.box(0.2, 0.06, 0.06, AU.dark, [0.12, 0.46, -0.05], [0, 0.4, -0.3]);
+    b.box(0.42, 0.045, 0.045, AU.black, [0.22, 0.43, 0.07]);           // fuzil
+    b.box(0.1, 0.07, 0.05, AU.dark, [0.13, 0.41, 0.07]);
+    b.box(0.045, 0.035, 0.13, AU.glow, [0.105, 0.675, 0], null, true); // visor
+    b.box(0.02, 0.06, 0.08, AU.glow, [-0.2, 0.52, 0], null, true);
+    function leg(z) { var l = new Part(); l.box(0.1, 0.17, 0.1, AU.armor2, [0, -0.09, 0]); l.box(0.11, 0.15, 0.11, AU.armor, [0.015, -0.24, 0]); l.box(0.15, 0.05, 0.11, AU.dark, [0.035, -0.31, 0]); return done(l); }
+    M.aur_fuz = { main: done(b), parts: { legL: { geo: leg(), pivot: [0, 0.33, 0.075] }, legR: { geo: leg(), pivot: [0, 0.33, -0.075] } } };
+  })();
+
+  // Blindado Ônix
+  (function () {
+    var b = new Part();
+    [-1, 1].forEach(function (s) {
+      b.box(0.84, 0.2, 0.17, AU.black, [0, 0.11, s * 0.26]);
+      for (var i = 0; i < 4; i++) b.cyl(0.075, 0.075, 0.19, AU.dark, [-0.3 + i * 0.2, 0.09, s * 0.26], [H, 0, 0]);
+      b.box(0.8, 0.09, 0.05, AU.armor2, [0, 0.23, s * 0.36]);
+    });
+    b.box(0.74, 0.15, 0.44, AU.armor, [0, 0.27, 0]);
+    b.box(0.2, 0.1, 0.42, AU.armor2, [0.36, 0.25, 0], [0, 0, -0.45]);
+    b.box(0.14, 0.05, 0.3, AU.dark, [-0.33, 0.36, 0]);
+    b.box(0.03, 0.045, 0.07, AU.white, [0.43, 0.29, 0.15], null, true); b.box(0.03, 0.045, 0.07, AU.white, [0.43, 0.29, -0.15], null, true);
+    b.box(0.03, 0.03, 0.3, AU.red, [-0.37, 0.3, 0], null, true);
+    var t = new Part();
+    t.cyl(0.19, 0.22, 0.08, AU.armor2, [0, 0.04, 0], null, 12);
+    t.box(0.38, 0.13, 0.32, AU.armor, [-0.03, 0.13, 0]);
+    t.box(0.12, 0.1, 0.3, AU.armor2, [0.17, 0.12, 0], [0, 0, -0.5]);
+    t.cyl(0.035, 0.04, 0.5, AU.dark, [0.4, 0.14, 0], [0, 0, -H], 8);
+    t.cyl(0.055, 0.055, 0.08, AU.black, [0.66, 0.14, 0], [0, 0, -H], 8);
+    t.cyl(0.06, 0.06, 0.04, AU.mid, [-0.08, 0.21, 0.07], null, 8);
+    t.box(0.22, 0.02, 0.012, AU.glow, [-0.02, 0.15, 0.163], null, true); t.box(0.22, 0.02, 0.012, AU.glow, [-0.02, 0.15, -0.163], null, true);
+    M.aur_onix = { main: done(b), parts: { turret: { geo: done(t), pivot: [0, 0.34, 0], aim: true } } };
+  })();
+
+  // Drone Falcão
+  (function () {
+    var b = new Part();
+    b.sph(0.14, AU.armor, [0, 0, 0], [1.35, 0.55, 1]);
+    b.sph(0.1, AU.dark, [0, -0.05, 0], [1.2, 0.5, 0.9]);
+    b.sph(0.045, AU.glow, [0.17, -0.02, 0], null, true, 8);
+    [H / 2, H * 1.5].forEach(function (a) { b.box(0.62, 0.03, 0.045, AU.dark, [0, 0.02, 0], [0, a, 0]); });
+    var motors = [[0.22, 0.22], [0.22, -0.22], [-0.22, 0.22], [-0.22, -0.22]];
+    motors.forEach(function (m) { b.cyl(0.045, 0.05, 0.07, AU.black, [m[0], 0.04, m[1]], null, 8); b.box(0.02, 0.02, 0.02, AU.glow, [m[0], 0.0, m[1]], null, true); });
+    var parts = {};
+    motors.forEach(function (m, i) {
+      var r = new Part(); r.box(0.3, 0.008, 0.035, AU.mid, [0, 0, 0]); r.box(0.035, 0.008, 0.3, AU.mid, [0, 0, 0]);
+      parts['rotor' + i] = { geo: done(r), pivot: [m[0], 0.085, m[1]], spin: 28 + i };
+    });
+    M.aur_falc = { main: done(b), parts: parts, air: true };
+  })();
+
+  // Obuseiro
+  (function () {
+    var b = new Part();
+    [-1, 1].forEach(function (s) { for (var i = 0; i < 3; i++) b.cyl(0.095, 0.095, 0.09, AU.black, [-0.26 + i * 0.25, 0.095, s * 0.23], [H, 0, 0], 12); });
+    b.box(0.78, 0.13, 0.36, AU.armor2, [0, 0.2, 0]);
+    b.box(0.22, 0.15, 0.34, AU.armor, [0.29, 0.33, 0]);
+    b.box(0.02, 0.05, 0.26, AU.glow, [0.405, 0.35, 0], null, true);
+    b.box(0.28, 0.06, 0.3, AU.dark, [-0.25, 0.29, 0]);
+    var t = new Part();
+    t.box(0.28, 0.12, 0.26, AU.armor, [0, 0.06, 0]);
+    t.cyl(0.042, 0.055, 0.68, AU.dark, [0.28, 0.22, 0], [0, 0, -H + 0.5], 10);
+    t.cyl(0.06, 0.06, 0.08, AU.black, [0.57, 0.38, 0], [0, 0, -H + 0.5], 10);
+    t.box(0.1, 0.1, 0.06, AU.armor2, [0.02, 0.12, 0.14]); t.box(0.1, 0.1, 0.06, AU.armor2, [0.02, 0.12, -0.14]);
+    t.box(0.02, 0.02, 0.27, AU.glow, [-0.14, 0.1, 0], null, true);
+    M.aur_obus = { main: done(b), parts: { turret: { geo: done(t), pivot: [-0.08, 0.3, 0], aim: true } } };
+  })();
+
+  function auTruck(b, cargoColor) {
+    [-1, 1].forEach(function (s) { [-0.2, 0.2].forEach(function (x) { b.cyl(0.085, 0.085, 0.08, AU.black, [x, 0.085, s * 0.2], [H, 0, 0], 10); }); });
+    b.box(0.62, 0.1, 0.34, AU.dark, [0, 0.17, 0]);
+    b.box(0.2, 0.16, 0.32, AU.armor, [0.2, 0.3, 0]);
+    b.box(0.02, 0.05, 0.24, AU.glow, [0.305, 0.33, 0], null, true);
+    b.box(0.34, 0.16, 0.32, cargoColor, [-0.12, 0.3, 0]);
+  }
+  // Extrator
+  (function () {
+    var b = new Part(); auTruck(b, AU.armor2);
+    b.cone(0.09, 0.22, AU.mid, [0.4, 0.2, 0], [0, 0, -H], 10);
+    b.cyl(0.04, 0.04, 0.06, AU.warm, [-0.12, 0.41, 0], null, 8, true);
+    M.aur_ext = { main: done(b), parts: {} };
+  })();
+  // Égide (veículo)
+  (function () {
+    var b = new Part(); auTruck(b, AU.armor2);
+    b.box(0.26, 0.08, 0.2, AU.armor, [-0.14, 0.42, 0]);
+    b.cyl(0.02, 0.02, 0.3, AU.dark, [0.0, 0.44, 0.05], [0, 0, -H], 6); b.cyl(0.02, 0.02, 0.3, AU.dark, [0.0, 0.44, -0.05], [0, 0, -H], 6);
+    b.box(0.02, 0.02, 0.2, AU.glow, [-0.27, 0.44, 0], null, true);
+    M.aur_egide = { main: done(b), parts: {} };
+  })();
+
+  // Extrator instalado
+  (function () {
+    var b = new Part();
+    b.cyl(0.48, 0.54, 0.12, AU.dark, [0, 0.06, 0], null, 6);
+    b.cyl(0.42, 0.46, 0.08, AU.armor2, [0, 0.16, 0], null, 6);
+    for (var i = 0; i < 4; i++) { var a = i / 4 * Math.PI * 2 + Math.PI / 4; b.box(0.05, 0.85, 0.05, AU.armor, [Math.cos(a) * 0.17, 0.6, Math.sin(a) * 0.17], [Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18]); }
+    b.box(0.16, 0.06, 0.16, AU.dark, [0, 1.03, 0]);
+    b.cyl(0.03, 0.03, 0.04, AU.red, [0, 1.08, 0], null, 6, true);
+    b.box(0.2, 0.16, 0.2, AU.armor, [0.3, 0.26, 0.1]); b.box(0.16, 0.12, 0.16, AU.armor, [-0.28, 0.24, -0.15]);
+    b.sph(0.12, AU.warm, [0, 0.26, 0], null, true, 10);
+    var r = new Part(); r.torus(0.3, 0.025, AU.glow, [0, 0, 0], [H, 0, 0], true); r.box(0.6, 0.02, 0.02, AU.mid, [0, 0, 0]);
+    M.aur_extB = { main: done(b), parts: { ring: { geo: done(r), pivot: [0, 0.42, 0], spin: 2.2 } } };
+  })();
+
+  // Torre Égide
+  (function () {
+    var b = new Part();
+    b.cyl(0.42, 0.5, 0.18, AU.dark, [0, 0.09, 0], null, 6);
+    b.cyl(0.3, 0.36, 0.1, AU.armor2, [0, 0.22, 0], null, 6);
+    b.cyl(0.14, 0.18, 0.28, AU.armor, [0, 0.4, 0], null, 10);
+    b.torus(0.5, 0.012, AU.glow, [0, 0.12, 0], [H, 0, 0], true);
+    var t = new Part();
+    t.box(0.34, 0.17, 0.28, AU.armor, [0, 0.05, 0]);
+    t.box(0.1, 0.1, 0.26, AU.armor2, [0.16, 0.04, 0], [0, 0, -0.6]);
+    t.cyl(0.028, 0.03, 0.44, AU.dark, [0.34, 0.06, 0.07], [0, 0, -H], 8); t.cyl(0.028, 0.03, 0.44, AU.dark, [0.34, 0.06, -0.07], [0, 0, -H], 8);
+    t.box(0.02, 0.05, 0.15, AU.glow, [0.172, 0.1, 0], null, true);
+    M.aur_towerB = { main: done(b), parts: { turret: { geo: done(t), pivot: [0, 0.6, 0], aim: true } } };
+  })();
+
+  // Centro de Comando
+  (function () {
+    var b = new Part();
+    b.cyl(1.0, 1.1, 0.22, AU.dark, [0, 0.11, 0], null, 8);
+    b.cyl(0.88, 0.94, 0.14, AU.armor2, [0, 0.29, 0], null, 8);
+    b.sph(0.5, AU.armor, [0, 0.36, 0], [1, 0.62, 1], false, 20);
+    b.torus(0.52, 0.025, AU.glow, [0, 0.42, 0], [H, 0, 0], true);
+    for (var i = 0; i < 4; i++) {
+      var a = i / 4 * Math.PI * 2 + Math.PI / 4, x = Math.cos(a) * 0.72, z = Math.sin(a) * 0.72;
+      b.box(0.36, 0.28, 0.32, AU.armor, [x, 0.46, z], [0, -a, 0]);
+      b.box(0.37, 0.05, 0.33, AU.dark, [x, 0.62, z], [0, -a, 0]);
+      b.box(0.02, 0.05, 0.22, AU.glow, [Math.cos(a) * 0.905, 0.48, Math.sin(a) * 0.905], [0, -a, 0], true);
+    }
+    for (var k = 0; k < 8; k++) { var aa = k / 8 * Math.PI * 2; b.box(0.05, 0.03, 0.05, k % 2 ? AU.glow : AU.warm, [Math.cos(aa) * 1.02, 0.235, Math.sin(aa) * 1.02], null, true); }
+    b.cyl(0.07, 0.09, 0.3, AU.armor2, [0, 0.72, 0], null, 10);
+    var r = new Part();
+    r.cyl(0.015, 0.015, 0.5, AU.dark, [0, 0.25, 0], null, 6);
+    r.cyl(0.18, 0.04, 0.05, AU.armor2, [0.08, 0.48, 0], [0, 0, 0.9], 12);
+    r.sph(0.03, AU.red, [0, 0.52, 0], null, true, 6);
+    M.aur_hq = { main: done(b), parts: { radar: { geo: done(r), pivot: [0, 0.85, 0], spin: 0.9 } } };
+  })();
+
+  // ======================= ENXAME NYX =======================
+  // Rastejador
+  (function () {
+    var b = new Part();
+    b.sph(0.15, NY.shell, [0.02, 0.3, 0], [1.4, 0.75, 1.05]);
+    b.sph(0.14, NY.shell2, [-0.2, 0.33, 0], [1.25, 0.85, 1]);
+    b.sph(0.085, NY.dark, [0.21, 0.28, 0], [1.2, 0.9, 1]);
+    b.cone(0.025, 0.12, NY.bone, [0.29, 0.25, 0.04], [0, 0, -H - 0.3], 5); b.cone(0.025, 0.12, NY.bone, [0.29, 0.25, -0.04], [0, 0, -H - 0.3], 5);
+    for (var i = 0; i < 3; i++) b.cone(0.03, 0.13, NY.bone, [-0.06 - i * 0.11, 0.44 - i * 0.01, 0], [0, 0, 0.5], 5);
+    b.sph(0.025, NY.glow, [0.27, 0.31, 0.045], null, true, 6); b.sph(0.025, NY.glow, [0.27, 0.31, -0.045], null, true, 6);
+    b.sph(0.03, NY.glow, [-0.33, 0.34, 0], null, true, 6);
+    var l = new Part();
+    [-0.12, 0.02, 0.15].forEach(function (x) { [-1, 1].forEach(function (s) { l.box(0.03, 0.03, 0.3, NY.dark, [x, -0.08, s * 0.17], [s * 0.75, 0, 0]); l.box(0.025, 0.2, 0.025, NY.dark, [x, -0.17, s * 0.29]); }); });
+    M.nyx_rast = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.27, 0], skitter: true } } };
+  })();
+
+  // Behemoth
+  (function () {
+    var b = new Part();
+    b.sph(0.3, NY.shell, [0, 0.45, 0], [1.35, 0.85, 1.05], false, 16);
+    for (var i = 0; i < 3; i++) b.sph(0.17, NY.shell2, [-0.12 - i * 0.14, 0.68 - i * 0.05, 0], [1, 0.6, 1.2]);
+    b.sph(0.15, NY.dark, [0.38, 0.38, 0], [1.1, 0.95, 1.05]);
+    b.cone(0.045, 0.32, NY.bone, [0.55, 0.36, 0.12], [0.2, 0, -H - 0.25], 6); b.cone(0.045, 0.32, NY.bone, [0.55, 0.36, -0.12], [-0.2, 0, -H - 0.25], 6);
+    [[0.22, 0.24], [0.22, -0.24], [-0.24, 0.26], [-0.24, -0.26]].forEach(function (p) { b.cyl(0.075, 0.095, 0.36, NY.dark, [p[0], 0.18, p[1]], [p[1] > 0 ? 0.2 : -0.2, 0, 0], 8); });
+    b.sph(0.03, NY.glow, [0.5, 0.42, 0.07], null, true, 6); b.sph(0.03, NY.glow, [0.5, 0.42, -0.07], null, true, 6);
+    for (var k = 0; k < 3; k++) b.sph(0.035, NY.glow2, [-0.05 - k * 0.15, 0.31, 0.3], null, true, 6);
+    M.nyx_behe = { main: done(b), parts: {}, bob: 1 };
+  })();
+
+  // Esporo Alado
+  (function () {
+    var b = new Part();
+    b.sph(0.12, NY.shell, [0, 0, 0], [1.7, 0.6, 0.8]);
+    b.cone(0.06, 0.26, NY.shell2, [-0.3, 0, 0], [0, 0, H], 6);
+    b.sph(0.06, NY.dark, [0.2, 0.01, 0], [1.1, 0.9, 1]);
+    b.sph(0.03, NY.glow, [0.25, 0.03, 0], null, true, 6);
+    b.cone(0.02, 0.1, NY.bone, [0.04, -0.1, 0], [0, 0, Math.PI], 5);
+    function wing(s) { var w = new Part(); w.box(0.34, 0.012, 0.44, NY.mem, [0, 0, s * 0.22]); w.box(0.3, 0.016, 0.02, NY.glow, [0, 0.008, s * 0.22], null, true); w.box(0.02, 0.016, 0.4, NY.dark, [0.12, 0.006, s * 0.2]); return done(w); }
+    M.nyx_esp = { main: done(b), parts: { wingL: { geo: wing(1), pivot: [0, 0.04, 0.06], flap: 1 }, wingR: { geo: wing(-1), pivot: [0, 0.04, -0.06], flap: -1 } }, air: true };
+  })();
+
+  // Cuspidor
+  (function () {
+    var b = new Part();
+    b.sph(0.2, NY.shell, [0.06, 0.27, 0], [1.4, 0.7, 1]);
+    b.sph(0.1, NY.dark, [0.33, 0.24, 0], [1.2, 0.9, 1]);
+    b.cyl(0.045, 0.07, 0.24, NY.dark, [0.45, 0.32, 0], [0, 0, -H + 0.4], 8);
+    [[0.18, 0.2], [0.18, -0.2], [-0.12, 0.22], [-0.12, -0.22]].forEach(function (p) { b.cyl(0.04, 0.05, 0.26, NY.dark, [p[0], 0.12, p[1]], [p[1] > 0 ? 0.35 : -0.35, 0, 0], 6); });
+    b.sph(0.025, NY.glow, [0.4, 0.27, 0.05], null, true, 6); b.sph(0.025, NY.glow, [0.4, 0.27, -0.05], null, true, 6);
+    var s = new Part(); s.sph(0.19, NY.glow2, [0, 0, 0], [1.15, 1, 1], true, 14); s.sph(0.2, NY.dark, [0, -0.05, 0], [1.2, 0.5, 1.05]);
+    M.nyx_cusp = { main: done(b), parts: { sac: { geo: done(s), pivot: [-0.17, 0.42, 0], pulse: 1 } } };
+  })();
+
+  function nyxLarva(b, tip) {
+    for (var i = 0; i < 4; i++) b.sph(0.13 - i * 0.018, i % 2 ? NY.shell2 : NY.shell, [0.2 - i * 0.15, 0.13 - i * 0.01, 0], [1.1, 0.85, 1]);
+    b.sph(0.04, tip, [0.31, 0.15, 0], null, true, 8);
+  }
+  (function () { var b = new Part(); nyxLarva(b, NY.warm); b.cone(0.03, 0.12, NY.bone, [0.33, 0.1, 0], [0, 0, -H], 5); M.nyx_sif = { main: done(b), parts: {}, bob: 1 }; })();
+  (function () { var b = new Part(); nyxLarva(b, NY.glow); for (var i = 0; i < 4; i++) b.cone(0.03, 0.14, NY.bone, [0.15 - i * 0.14, 0.24, 0], [0, 0, 0.3], 5); M.nyx_espin = { main: done(b), parts: {}, bob: 1 }; })();
+
+  // Sifão enraizado
+  (function () {
+    var b = new Part();
+    for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.cone(0.06, 0.55, NY.dark, [Math.cos(a) * 0.35, 0.05, Math.sin(a) * 0.35], [Math.sin(a) * 1.35, 0, -Math.cos(a) * 1.35], 6); }
+    b.sph(0.32, NY.flesh, [0, 0.22, 0], [1, 0.75, 1], false, 14);
+    b.sph(0.22, NY.shell, [0, 0.38, 0], [1, 0.7, 1]);
+    for (var k = 0; k < 5; k++) { var aa = k / 5 * Math.PI * 2; b.sph(0.035, NY.glow, [Math.cos(aa) * 0.27, 0.3, Math.sin(aa) * 0.27], null, true, 6); }
+    var c = new Part(); c.sph(0.12, NY.warm, [0, 0, 0], null, true, 10);
+    M.nyx_extB = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.52, 0], pulse: 1 } } };
+  })();
+
+  // Torre Espinheira
+  (function () {
+    var b = new Part();
+    b.sph(0.45, NY.dark, [0, 0.05, 0], [1, 0.4, 1], false, 14);
+    for (var i = 0; i < 9; i++) { var a = i / 9 * Math.PI * 2; b.cone(0.06, 0.45, NY.shell2, [Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3], [Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7], 6); }
+    var t = new Part();
+    t.sph(0.2, NY.shell, [0, 0, 0], [1.2, 0.9, 1], false, 12);
+    t.cone(0.07, 0.36, NY.bone, [0.26, 0.02, 0], [0, 0, -H], 6);
+    t.sph(0.08, NY.glow, [0.12, 0.1, 0], null, true, 8);
+    M.nyx_towerB = { main: done(b), parts: { turret: { geo: done(t), pivot: [0, 0.42, 0], aim: true } } };
+  })();
+
+  // Ninho-Mãe
+  (function () {
+    var b = new Part();
+    b.sph(1.05, NY.dark, [0, 0.0, 0], [1, 0.3, 1], false, 18);
+    var domes = [[0.45, 0.25, 0.42, NY.shell], [-0.5, 0.2, 0.35, NY.shell2], [0.1, -0.55, 0.38, NY.shell], [-0.2, 0.55, 0.32, NY.shell2], [0.55, -0.35, 0.28, NY.shell2]];
+    domes.forEach(function (d) { b.sph(d[2], d[3], [d[0], d[2] * 0.55, d[1]], [1, 0.85, 1], false, 14); b.sph(0.05, NY.glow, [d[0] + d[2] * 0.6, d[2] * 0.8, d[1]], null, true, 6); });
+    b.sph(0.5, NY.flesh, [0, 0.42, 0], [1, 0.95, 1], false, 18);
+    for (var i = 0; i < 7; i++) { var a = i / 7 * Math.PI * 2; b.cone(0.07, 0.6, NY.bone, [Math.cos(a) * 0.72, 0.3, Math.sin(a) * 0.72], [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9], 6); }
+    var c = new Part(); c.sph(0.26, NY.glow, [0, 0, 0], null, true, 16);
+    M.nyx_hq = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.86, 0], pulse: 1 } } };
+  })();
+
+  // ======================= MÓDULOS E UNIDADES NOVAS =======================
+  // plataforma de concreto onde os módulos humanos se encaixam
+  function auPad(b, r) {
+    b.box(r * 2.1, 0.06, r * 2.1, '#8a8378', [0, 0.03, 0]);
+    b.box(r * 2.16, 0.03, 0.06, AU.warm, [0, 0.065, r * 1.05], null, true);
+    b.box(r * 2.16, 0.03, 0.06, AU.warm, [0, 0.065, -r * 1.05], null, true);
+    for (var i = -1; i <= 1; i += 2) for (var j = -1; j <= 1; j += 2) b.box(0.08, 0.05, 0.08, AU.dark, [i * r * 0.95, 0.07, j * r * 0.95]);
+  }
+  // Usina de Energia
+  (function () {
+    var b = new Part(); auPad(b, 0.5);
+    b.cyl(0.26, 0.3, 0.5, AU.armor, [-0.12, 0.31, 0], null, 14);
+    b.cyl(0.28, 0.28, 0.05, AU.dark, [-0.12, 0.58, 0], null, 14);
+    b.torus(0.29, 0.02, AU.glow, [-0.12, 0.4, 0], [H, 0, 0], true);
+    b.torus(0.29, 0.02, AU.glow, [-0.12, 0.25, 0], [H, 0, 0], true);
+    b.box(0.26, 0.24, 0.5, AU.armor2, [0.27, 0.18, 0]);
+    b.box(0.2, 0.04, 0.44, AU.dark, [0.27, 0.32, 0]);
+    for (var k = 0; k < 3; k++) b.cyl(0.035, 0.035, 0.3, AU.mid, [0.27, 0.48, -0.15 + k * 0.15], null, 8);
+    b.box(0.02, 0.06, 0.3, AU.warm, [0.405, 0.2, 0], null, true);
+    var c = new Part(); c.sph(0.13, AU.glow, [0, 0, 0], null, true, 12); c.torus(0.18, 0.012, AU.white, [0, 0, 0], [H, 0, 0], true);
+    M.aur_power = { main: done(b), parts: { core: { geo: done(c), pivot: [-0.12, 0.72, 0], pulse: 1 } } };
+  })();
+  // Quartel
+  (function () {
+    var b = new Part(); auPad(b, 0.6);
+    b.box(0.9, 0.34, 0.7, AU.armor2, [-0.05, 0.25, 0]);
+    b.cyl(0.35, 0.35, 0.7, AU.armor, [-0.05, 0.42, 0], [H, 0, 0], 16);
+    b.box(0.92, 0.04, 0.72, AU.dark, [-0.05, 0.08, 0]);
+    b.box(0.04, 0.24, 0.3, AU.black, [0.42, 0.2, 0]);                  // porta
+    b.box(0.03, 0.03, 0.32, AU.glow, [0.44, 0.34, 0], null, true);
+    for (var i = 0; i < 4; i++) b.box(0.08, 0.04, 0.02, AU.glow, [-0.35 + i * 0.2, 0.55, 0.36], null, true);
+    b.box(0.3, 0.12, 0.2, AU.armor, [-0.3, 0.7, 0.12]);
+    b.cyl(0.015, 0.015, 0.35, AU.dark, [-0.3, 0.92, 0.12], null, 6);
+    b.box(0.16, 0.1, 0.01, AU.red, [-0.22, 1.02, 0.12]);
+    var up = new Part();                                                // torre extra ao melhorar
+    up.cyl(0.12, 0.15, 0.45, AU.armor, [0, 0.22, 0], null, 10); up.cyl(0.17, 0.17, 0.05, AU.dark, [0, 0.47, 0], null, 10);
+    up.sph(0.05, AU.glow, [0, 0.52, 0], null, true, 8);
+    M.aur_barr = { main: done(b), parts: { lv2: { geo: done(up), pivot: [0.25, 0.42, -0.25], lv2: true } } };
+  })();
+  // Fábrica de Robôs
+  (function () {
+    var b = new Part(); auPad(b, 0.66);
+    b.box(1.1, 0.5, 0.86, AU.armor2, [-0.05, 0.31, 0]);
+    b.box(1.12, 0.06, 0.88, AU.dark, [-0.05, 0.58, 0]);
+    b.box(0.04, 0.38, 0.5, '#2a3138', [0.52, 0.26, 0]);                 // portão
+    for (var i = 0; i < 5; i++) b.box(0.045, 0.02, 0.48, AU.mid, [0.54, 0.1 + i * 0.08, 0]);
+    b.box(0.03, 0.04, 0.52, AU.warm, [0.545, 0.48, 0], null, true);
+    b.cyl(0.08, 0.1, 0.5, AU.armor, [-0.4, 0.85, 0.25], null, 10); b.cyl(0.08, 0.1, 0.4, AU.armor, [-0.4, 0.8, -0.05], null, 10);
+    b.cyl(0.03, 0.03, 0.05, AU.warm, [-0.4, 1.12, 0.25], null, 8, true);
+    b.box(0.5, 0.05, 0.05, AU.dark, [0.0, 0.72, 0.3]); b.box(0.05, 0.2, 0.05, AU.dark, [0.22, 0.62, 0.3]);
+    var arm = new Part(); arm.box(0.42, 0.05, 0.05, AU.warm, [0.2, 0, 0]); arm.box(0.06, 0.12, 0.06, AU.dark, [0.4, -0.05, 0]);
+    var up = new Part(); up.box(0.35, 0.22, 0.35, AU.armor, [0, 0.11, 0]); up.cyl(0.06, 0.06, 0.25, AU.dark, [0, 0.34, 0], null, 8); up.sph(0.05, AU.glow, [0, 0.5, 0], null, true, 8);
+    M.aur_fact = { main: done(b), parts: { arm: { geo: done(arm), pivot: [-0.1, 0.65, -0.2], spin: 0.6 }, lv2: { geo: done(up), pivot: [0.15, 0.61, -0.2], lv2: true } } };
+  })();
+  // Robô Sentinela (andador de duas pernas com canhões nos braços)
+  (function () {
+    var b = new Part();
+    b.box(0.3, 0.22, 0.34, AU.armor, [0, 0.62, 0]);
+    b.box(0.2, 0.12, 0.3, AU.armor2, [-0.12, 0.72, 0]);
+    b.box(0.08, 0.06, 0.18, AU.glow, [0.155, 0.66, 0], null, true);
+    [-1, 1].forEach(function (s) {
+      b.box(0.14, 0.14, 0.12, AU.dark, [0.02, 0.6, s * 0.24]);
+      b.cyl(0.035, 0.04, 0.34, AU.black, [0.2, 0.58, s * 0.26], [0, 0, -H], 8);
+      b.box(0.04, 0.03, 0.03, AU.warm, [0.37, 0.58, s * 0.26], null, true);
+    });
+    b.box(0.03, 0.12, 0.03, AU.mid, [-0.1, 0.82, 0.1]);
+    function leg() { var l = new Part(); l.box(0.11, 0.24, 0.11, AU.armor2, [0, -0.12, 0]); l.box(0.12, 0.2, 0.12, AU.dark, [0.03, -0.32, 0]); l.box(0.22, 0.05, 0.16, AU.black, [0.05, -0.43, 0]); return done(l); }
+    M.aur_robo = { main: done(b), parts: { legL: { geo: leg(), pivot: [0, 0.48, 0.11] }, legR: { geo: leg(), pivot: [0, 0.48, -0.11] } } };
+  })();
+  // Medidrone (flutuante, cruz de luz)
+  (function () {
+    var b = new Part();
+    b.sph(0.15, AU.armor, [0, 0.5, 0], [1.2, 0.6, 1.2], false, 14);
+    b.cyl(0.2, 0.2, 0.03, AU.dark, [0, 0.46, 0], null, 14);
+    b.box(0.16, 0.02, 0.05, AU.red, [0, 0.58, 0], null, true); b.box(0.05, 0.02, 0.16, AU.red, [0, 0.58, 0], null, true);
+    b.cone(0.07, 0.12, AU.glow, [0, 0.37, 0], [Math.PI, 0, 0], 10, true);
+    var ring = new Part(); for (var i = 0; i < 4; i++) { var a = i / 4 * Math.PI * 2; ring.box(0.12, 0.02, 0.06, AU.armor2, [Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24], [0, -a, 0]); ring.box(0.02, 0.02, 0.02, AU.glow, [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], null, true); }
+    M.aur_med = { main: done(b), parts: { ring: { geo: done(ring), pivot: [0, 0.47, 0], spin: 2.5 } }, hover: 1 };
+  })();
+  // Mina Rastejante (andando) e enterrada
+  (function () {
+    var b = new Part();
+    b.cyl(0.13, 0.15, 0.12, AU.mid, [0, 0.2, 0], null, 10);
+    b.sph(0.12, AU.armor2, [0, 0.26, 0], [1, 0.5, 1], false, 10);
+    b.box(0.04, 0.03, 0.04, AU.red, [0, 0.33, 0], null, true);
+    var l = new Part(); for (var i = 0; i < 4; i++) { var a = i / 4 * Math.PI * 2 + 0.78; l.box(0.18, 0.025, 0.025, AU.dark, [Math.cos(a) * 0.15, -0.04, Math.sin(a) * 0.15], [0, -a, -0.6]); }
+    M.aur_mina = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.18, 0], skitter: true } } };
+    var m = new Part(); m.cyl(0.14, 0.16, 0.03, AU.mid, [0, 0.015, 0], null, 10); m.box(0.035, 0.02, 0.035, AU.red, [0, 0.04, 0], null, true);
+    M.aur_mineB = { main: done(m), parts: {} };
+  })();
+
+  // ---------- Enxame Nyx ----------
+  function nyBed(b, r) { b.sph(r, NY.dark, [0, 0, 0], [1, 0.16, 1], false, 16); for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.sph(r * 0.18, NY.flesh, [Math.cos(a) * r * 0.85, 0.02, Math.sin(a) * r * 0.85], [1.6, 0.4, 1], false, 8); } }
+  // Glândula de Éter
+  (function () {
+    var b = new Part(); nyBed(b, 0.55);
+    b.sph(0.3, NY.shell, [0, 0.3, 0], [1, 1.2, 1], false, 14);
+    for (var i = 0; i < 5; i++) { var a = i / 5 * Math.PI * 2; b.cyl(0.03, 0.06, 0.5, NY.flesh, [Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3], [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5], 6); }
+    var c = new Part(); c.sph(0.16, NY.glow2, [0, 0, 0], null, true, 12);
+    M.nyx_power = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.62, 0], pulse: 1 } } };
+  })();
+  // Câmara de Eclosão
+  (function () {
+    var b = new Part(); nyBed(b, 0.65);
+    b.sph(0.42, NY.shell2, [0, 0.3, 0], [1.2, 0.85, 1], false, 16);
+    b.sph(0.2, NY.dark, [0.42, 0.18, 0], [0.5, 1, 1], false, 10);       // boca
+    b.sph(0.08, NY.glow, [0.46, 0.18, 0], null, true, 8);
+    for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.sph(0.11, NY.mem, [Math.cos(a) * 0.36 - 0.05, 0.55, Math.sin(a) * 0.3], null, false, 8); b.sph(0.03, NY.glow, [Math.cos(a) * 0.36 + 0.03, 0.6, Math.sin(a) * 0.3], null, true, 6); }
+    var up = new Part(); up.cone(0.09, 0.6, NY.bone, [0, 0.3, 0], null, 6); up.cone(0.07, 0.45, NY.bone, [0.12, 0.2, 0.1], [0.3, 0, -0.3], 6); up.sph(0.05, NY.glow2, [0, 0.62, 0], null, true, 6);
+    M.nyx_barr = { main: done(b), parts: { lv2: { geo: done(up), pivot: [-0.2, 0.55, -0.15], lv2: true } } };
+  })();
+  // Casulo de Mutação
+  (function () {
+    var b = new Part(); nyBed(b, 0.72);
+    b.sph(0.36, NY.shell, [-0.15, 0.4, 0.1], [1, 1.5, 1], false, 14);
+    b.sph(0.3, NY.shell2, [0.25, 0.3, -0.15], [1, 1.2, 1], false, 14);
+    for (var i = 0; i < 8; i++) { var y = 0.15 + i * 0.09; b.torus(0.33 - Math.abs(i - 3.5) * 0.04, 0.02, NY.bone, [-0.15, y, 0.1], [H, 0, 0]); }
+    b.sph(0.07, NY.glow, [0.48, 0.35, -0.15], null, true, 8);
+    var c = new Part(); c.sph(0.14, NY.flesh, [0, 0, 0], null, false, 10); c.sph(0.06, NY.glow2, [0.1, 0.05, 0], null, true, 6);
+    var up = new Part(); for (var k = 0; k < 4; k++) { var a = k / 4 * Math.PI * 2; up.cone(0.06, 0.4, NY.bone, [Math.cos(a) * 0.1, 0.2, Math.sin(a) * 0.1], [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], 6); }
+    M.nyx_fact = { main: done(b), parts: { core: { geo: done(c), pivot: [0.25, 0.7, -0.15], pulse: 1 }, lv2: { geo: done(up), pivot: [-0.15, 0.95, 0.1], lv2: true } } };
+  })();
+  // Carapaça (besouro blindado)
+  (function () {
+    var b = new Part();
+    b.sph(0.27, NY.shell, [-0.03, 0.28, 0], [1.25, 0.7, 1], false, 14);
+    b.sph(0.2, NY.shell2, [-0.06, 0.36, 0], [1.1, 0.5, 0.75], false, 12);
+    b.box(0.5, 0.015, 0.02, NY.dark, [-0.06, 0.48, 0]);
+    b.sph(0.12, NY.dark, [0.3, 0.24, 0], [1, 0.8, 1], false, 10);
+    b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, 0.07], [0, 0.4, -H], 6); b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, -0.07], [0, -0.4, -H], 6);
+    b.sph(0.035, NY.glow, [0.37, 0.3, 0.06], null, true, 6); b.sph(0.035, NY.glow, [0.37, 0.3, -0.06], null, true, 6);
+    var l = new Part(); for (var i = 0; i < 3; i++) for (var s = -1; s <= 1; s += 2) l.box(0.04, 0.03, 0.28, NY.dark, [-0.15 + i * 0.15, -0.08, s * 0.2], [s * 0.5, 0, 0]);
+    M.nyx_cara = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.22, 0], skitter: true } } };
+  })();
+  // Simbionte (água-viva flutuante)
+  (function () {
+    var b = new Part();
+    b.sph(0.18, NY.mem, [0, 0.58, 0], [1, 0.7, 1], false, 14);
+    b.sph(0.1, NY.glow, [0, 0.56, 0], null, true, 10);
+    for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.cyl(0.012, 0.02, 0.3, NY.flesh, [Math.cos(a) * 0.1, 0.36, Math.sin(a) * 0.1], null, 5); b.sph(0.02, NY.glow2, [Math.cos(a) * 0.1, 0.21, Math.sin(a) * 0.1], null, true, 5); }
+    M.nyx_med = { main: done(b), parts: {}, hover: 1 };
+  })();
+  // Bolsa Ácida (larva) e enterrada
+  (function () {
+    var b = new Part();
+    b.sph(0.14, NY.flesh, [0, 0.16, 0], [1.3, 0.8, 1], false, 10);
+    b.sph(0.1, NY.glow2, [-0.04, 0.22, 0], [1, 0.6, 1], true, 8);
+    b.sph(0.07, NY.dark, [0.17, 0.13, 0], null, false, 8);
+    M.nyx_mina = { main: done(b), parts: {}, bob: 1 };
+    var m = new Part(); m.sph(0.15, NY.dark, [0, 0, 0], [1, 0.25, 1], false, 10); m.sph(0.05, NY.glow2, [0, 0.03, 0], null, true, 6);
+    M.nyx_mineB = { main: done(m), parts: {} };
+  })();
+
+  // relíquia antiga (artefato do mapa)
+  (function () {
+    var b = new Part();
+    b.cyl(0.3, 0.36, 0.12, '#4a4036', [0, 0.06, 0], null, 6);
+    for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.box(0.06, 0.3, 0.06, '#6a5a48', [Math.cos(a) * 0.26, 0.25, Math.sin(a) * 0.26]); }
+    var c = new Part(); c.add(new THREE.OctahedronGeometry(0.16, 0), '#ffffff', [0, 0, 0], null, [1, 1.6, 1], true);
+    M.relic = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.62, 0], spin: 1.5 } } };
+  })();
+
+  return M;
+};

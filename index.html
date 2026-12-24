@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120806">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fronteira Rubra</title>
+<meta name="claude:search" content="Fronteira Rubra é um jogo de estratégia em tempo real no navegador: humanos do Consórcio Aurora contra o Enxame Nyx num planeta vermelho. O jogador coleta éter de fendas, produz unidades, usa artilharia com batedores e enfrenta ciclos de dia e noite. Tem campanha, partida contra o computador e partida online com um amigo por link, com controles de toque e mouse.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120806;--ink:#f3e9e4;--mut:#c9a99c;--accent:#ff7a3d;--aur:#5fd4ff;--nyx:#b46bff;--glass:rgba(18,10,8,.78);--line:rgba(255,160,120,.22)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Chakra Petch",system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:flex}
+
+/* ---------- menu ---------- */
+#menu{flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
+#bgc{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+.title{font-size:clamp(40px,9vw,76px);line-height:1.02;font-weight:700;margin:0;text-align:center;letter-spacing:.01em;text-shadow:0 4px 30px rgba(255,90,30,.5)}
+.sub{color:var(--mut);text-align:center;margin:8px 0 26px;max-width:520px}
+.menu-btns{display:grid;gap:10px;width:min(360px,100%)}
+.big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 18px;min-height:56px;border:1px solid var(--line);background:var(--glass);border-radius:14px;text-align:left;transition:transform .12s,border-color .12s}
+.big:hover,.big:active{border-color:var(--accent);transform:translateY(-1px)}
+.big b{font-size:18px}.big span{font-size:13px;color:var(--mut)}
+.big.primary{background:linear-gradient(135deg,#ff7a3d,#c33d1a);border-color:transparent}
+.big.primary span{color:#ffe3d6}
+
+/* ---------- painéis ---------- */
+.panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(10,4,3,.72);z-index:20;touch-action:pan-y}
+.panel.on{display:flex}
+.card{width:min(560px,100%);max-height:100%;overflow:auto;background:#1d0f0b;border:1px solid var(--line);border-radius:18px;padding:20px}
+.card h2{margin:0 0 6px;font-size:26px;line-height:1.1}
+.card p{margin:6px 0 12px;color:var(--mut)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.opt{flex:1 1 140px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#26140f;text-align:left;min-height:48px}
+.opt.sel{border-color:var(--accent);background:#3a1a10}
+.opt small{display:block;color:var(--mut)}
+.fac-aurora b{color:var(--aur)}.fac-nyx b{color:var(--nyx)}
+.go{width:100%;margin-top:14px;padding:14px;border-radius:12px;background:var(--accent);color:#1a0a05;font-weight:700;font-size:17px;min-height:50px}
+.ghost{width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid var(--line);min-height:46px}
+.mis{display:grid;gap:8px}
+.mis .opt{flex:none}
+.mis .opt[disabled]{opacity:.45;cursor:not-allowed}
+.linkbox{display:flex;gap:8px;margin:10px 0}
+.linkbox input{flex:1;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:#120806;color:var(--ink)}
+.linkbox button{padding:10px 14px;border-radius:10px;background:var(--accent);color:#1a0a05;font-weight:700;min-height:44px}
+.status{padding:10px 12px;border-radius:10px;background:#26140f;color:var(--mut);margin:8px 0}
+.help h3{margin:14px 0 4px;font-size:17px}
+.help ul{margin:0;padding-left:18px;color:var(--mut)}
+
+/* ---------- jogo ---------- */
+#game{display:none}
+#game.on{display:block}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;z-index:5;pointer-events:none}
+.hud>*{pointer-events:auto}
+#top{top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));pointer-events:none}
+.chip{background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:4px 10px;font-weight:600;white-space:nowrap;pointer-events:auto}
+.chip.cr{color:#ffd27a}
+.chip.obj{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;color:var(--mut);font-weight:500}
+.sp{flex:1}
+#pause{width:40px;height:34px;padding:0;font-size:18px}
+#mini{position:fixed;z-index:5;right:max(8px,env(safe-area-inset-right));top:calc(max(6px,env(safe-area-inset-top)) + 44px);width:128px;height:128px;border:1px solid var(--line);border-radius:10px;background:#000;touch-action:none}
+#boxsel{position:fixed;z-index:4;border:1px solid rgba(120,255,160,.9);background:rgba(120,255,160,.12);pointer-events:none}
+#toasts{position:fixed;z-index:6;left:50%;transform:translateX(-50%);top:calc(max(6px,env(safe-area-inset-top)) + 46px);display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(90vw,460px)}
+.toast{background:rgba(30,12,8,.9);border:1px solid var(--accent);padding:6px 12px;border-radius:10px;font-size:14px;animation:fade 3.2s forwards;text-align:center}
+@keyframes fade{0%{opacity:0;transform:translateY(-6px)}8%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
+#bottom{left:0;right:0;bottom:0;padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:grid;gap:6px;pointer-events:none}
+.bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;touch-action:pan-x}
+.bar::-webkit-scrollbar{display:none}
+.ub{position:relative;flex:0 0 auto;width:74px;height:62px;border-radius:12px;background:var(--glass);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:3px 2px;overflow:hidden}
+.ub canvas{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:38px;height:38px}
+.ub .n{font-size:11px;line-height:1.1;text-align:center;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ub .c{font-size:11px;color:#ffd27a;position:relative}
+.ub .q{position:absolute;top:2px;right:4px;background:var(--accent);color:#1a0a05;border-radius:8px;font-size:11px;font-weight:700;padding:0 5px}
+.ub .pg{position:absolute;left:0;bottom:0;height:3px;background:#6dff9a}
+.ub.off{opacity:.45}
+.ub.on{border-color:#7dff9a;box-shadow:0 0 0 2px rgba(125,255,154,.35) inset}
+.ub.tab{background:linear-gradient(180deg,rgba(255,120,60,.35),rgba(120,30,10,.35));justify-content:center;gap:2px;font-size:12px}
+.ub.tab b{font-size:12px;letter-spacing:.04em}
+.ub .lk{position:absolute;top:2px;left:4px;font-size:12px}
+.cb{flex:0 0 auto;min-width:64px;height:48px;border-radius:12px;background:var(--glass);border:1px solid var(--line);padding:0 10px;font-weight:600;font-size:13px}
+.cb.on{background:var(--accent);color:#1a0a05;border-color:transparent}
+.cb.warn{border-color:#ff5a5a}
+#selinfo{font-size:12px;color:var(--mut);pointer-events:none;padding-left:2px;text-shadow:0 1px 2px #000}
+#end h2{font-size:42px;margin:0}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 14px;margin:12px 0;color:var(--mut)}
+.stats b{color:var(--ink);text-align:right}
+@media (max-width:600px){#hObj{display:none}#top{gap:5px}.chip{padding:3px 7px;font-size:13px}#mini{width:104px;height:104px}#toasts{top:calc(max(6px,env(safe-area-inset-top)) + 156px)}}
+@media (max-height:460px){#mini{width:96px;height:96px}.ub{width:64px;height:54px}.ub canvas{width:30px;height:30px}.cb{height:40px}.chip{padding:2px 8px;font-size:13px}}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}.big{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="bgc"></canvas>
+
+<section id="menu" class="screen on">
+  <h1 class="title">Fronteira Rubra</h1>
+  <p class="sub">Humanos e alienígenas disputam as fendas de éter de um planeta vermelho. Construa, expanda e domine — de dia ou de noite.</p>
+  <div class="menu-btns">
+    <button class="big primary" data-go="camp"><b>Campanha</b><span>3 missões com objetivos diferentes</span></button>
+    <button class="big" data-go="skir"><b>Contra o computador</b><span>Partida livre, escolha a dificuldade</span></button>
+    <button class="big" data-go="online"><b>Online com amigo</b><span>Crie uma sala e mande o link</span></button>
+    <button class="big" data-go="help"><b>Como jogar</b><span>Controles e dicas</span></button>
+  </div>
+</section>
+
+<!-- escolha de facção (compartilhado) -->
+<div id="pFac" class="panel">
+  <div class="card">
+    <h2 id="facTitle">Escolha sua facção</h2>
+    <p id="facSub"></p>
+    <div class="row">
+      <button class="opt fac-aurora sel" data-fac="aurora"><b>Consórcio Aurora</b><small>Humanos. Mais fortes de dia. Bombardeio orbital.</small></button>
+      <button class="opt fac-nyx" data-fac="nyx"><b>Enxame Nyx</b><small>Alienígenas. Mais fortes à noite, regeneram vida.</small></button>
+    </div>
+    <div id="diffRow">
+      <p style="margin-bottom:0">Dificuldade</p>
+      <div class="row">
+        <button class="opt" data-diff="facil"><b>Fácil</b></button>
+        <button class="opt sel" data-diff="normal"><b>Normal</b></button>
+        <button class="opt" data-diff="dificil"><b>Difícil</b></button>
+      </div>
+    </div>
+    <div id="mapRow">
+      <p style="margin-bottom:0">Mapa</p>
+      <div class="row">
+        <button class="opt sel" data-map="rand"><b>Aleatório</b></button>
+        <button class="opt" data-map="marte"><b>Deserto</b></button>
+        <button class="opt" data-map="verde"><b>Verde e rios</b></button>
+        <button class="opt" data-map="cinza"><b>Cinzas</b></button>
+      </div>
+    </div>
+    <div id="misList" class="mis"></div>
+    <button class="go" id="facGo">Começar</button>
+    <button class="ghost" data-close>Voltar</button>
+  </div>
+</div>
+
+<!-- online -->
+<div id="pOnline" class="panel">
+  <div class="card">
+    <h2>Online com amigo</h2>
+    <p>Você cria a sala e manda o link. Quando seu amigo abrir o link no celular ou no PC, a partida começa.</p>
+    <div id="onStep1">
+      <div class="row">
+        <button class="opt fac-aurora sel" data-ofac="aurora"><b>Consórcio Aurora</b><small>Você joga com os humanos</small></button>
+        <button class="opt fac-nyx" data-ofac="nyx"><b>Enxame Nyx</b><small>Você joga com os alienígenas</small></button>
+      </div>
+      <button class="go" id="onCreate">Criar sala</button>
+    </div>
+    <div id="onStep2" hidden>
+      <p>Mande este link para o seu amigo:</p>
+      <div class="linkbox"><input id="onLink" readonly><button id="onCopy">Copiar</button></div>
+      <a id="onWa" class="ghost" style="display:block;text-align:center;text-decoration:none;color:inherit" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+    </div>
+    <div class="status" id="onStatus" hidden></div>
+    <button class="ghost" id="onBack">Voltar</button>
+  </div>
+</div>
+
+<!-- ajuda -->
+<div id="pHelp" class="panel">
+  <div class="card help">
+    <h2>Como jogar</h2>
+    <p>Destrua o quartel-general inimigo (Centro de Comando ou Ninho-Mãe) para vencer.</p>
+    <h3>Economia</h3>
+    <ul><li>Fendas de éter brilham em laranja. Treine um <b>Extrator</b> (ou <b>Sifão</b>) no QG, leve até uma fenda e toque em <b>Instalar</b>: ele gera energia.</li><li>Novas fendas entram em erupção durante a partida.</li></ul>
+    <h3>Base em módulos</h3>
+    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Selecione um Quartel ou Fábrica e toque em <b>Melhorar</b> para liberar médicos, drones, tanques e artilharia.</li></ul>
+    <h3>Relíquias</h3>
+    <ul><li>Relíquias antigas brilham pelo mapa. A primeira unidade que encostar ganha um poder: cura, escudo, energia, visão ou raios.</li><li><b>Minas</b> andam até o local, se enterram e ficam invisíveis. <b>Médicos</b> curam quem está perto.</li></ul>
+    <h3>Celular</h3>
+    <ul><li>Toque numa unidade para selecionar; toque duas vezes para selecionar todas do mesmo tipo na tela.</li><li>Com unidades selecionadas, toque no chão para mover ou num inimigo para atacar.</li><li>Arraste com um dedo para mover a câmera; use dois dedos para zoom.</li><li><b>Caixa</b>: ligue para arrastar e selecionar várias unidades.</li></ul>
+    <h3>Computador</h3>
+    <ul><li>Clique para selecionar, arraste para selecionar em caixa, clique direito para mover ou atacar.</li><li>Roda do mouse: zoom. Setas ou WASD: câmera. A: atacar-mover, P: patrulhar, H: parar, D: instalar, B: ataque especial.</li></ul>
+    <h3>Táticas</h3>
+    <ul><li>Humanos lutam melhor de dia; alienígenas, à noite.</li><li>A artilharia alcança muito mais longe quando um batedor aéreo (Drone Falcão ou Esporo Alado) está vendo o alvo.</li><li>Artilharia é fraca de perto: proteja-a com infantaria.</li><li>Égide e Espinheiro viram torres de defesa quando instalados.</li></ul>
+    <button class="go" data-close>Entendi</button>
+  </div>
+</div>
+
+<!-- jogo -->
+<section id="game" class="screen">
+  <canvas id="cv"></canvas>
+  <div id="top" class="hud">
+    <span class="chip cr" id="hCr">0</span>
+    <span class="chip" id="hPop">0/40</span>
+    <span class="chip" id="hClock">Dia</span>
+    <span class="chip obj" id="hObj"></span>
+    <span class="sp"></span>
+    <button class="chip" id="mute" aria-label="Som">Som</button>
+    <button class="chip" id="pause" aria-label="Menu">II</button>
+  </div>
+  <canvas id="mini" width="128" height="128"></canvas>
+  <div id="toasts"></div>
+  <div id="boxsel" hidden></div>
+  <div id="bottom" class="hud">
+    <div id="selinfo"></div>
+    <div class="bar" id="cmdBar"></div>
+    <div class="bar" id="buildBar"></div>
+  </div>
+</section>
+
+<div id="pPause" class="panel">
+  <div class="card">
+    <h2>Pausa</h2>
+    <p id="pauseInfo"></p>
+    <button class="go" id="resume">Continuar</button>
+    <button class="ghost" id="quality">Gráficos: alto</button>
+    <button class="ghost" id="quit">Sair para o menu</button>
+  </div>
+</div>
+
+<div id="end" class="panel">
+  <div class="card">
+    <h2 id="endT">Vitória</h2>
+    <p id="endS"></p>
+    <div class="stats" id="endStats"></div>
+    <button class="go" id="endNext">Próxima missão</button>
+    <button class="ghost" id="endAgain">Jogar de novo</button>
+    <button class="ghost" id="endMenu">Menu principal</button>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/map.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/models.js"></script>
+<script src="js/render3d.js"></script>
+<script src="js/net.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+<script type="module">import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"; window.THREE = THREE; window.dispatchEvent(new Event("three-ready"));</script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
+</body>
+</html>

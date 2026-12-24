@@ -1,0 +1,594 @@
+// Interface, controles (toque e mouse), menus e laço principal.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var A = G.App = { mode: null, S: null, me: 0, ui: { sel: {}, pings: [], box: null, pending: null, boxMode: false }, paused: false, cfg: {}, msgIdx: 0, ended: false };
+  var cv = $('cv'), mini = $('mini'), boxEl = $('boxsel');
+  var W = 0, H = 0, isTouch = matchMedia('(pointer: coarse)').matches;
+
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  // ================= fundo do menu =================
+  var bg = $('bgc'), bgx = bg.getContext('2d'), stars = [];
+  for (var i = 0; i < 160; i++) stars.push([Math.random(), Math.random(), Math.random() * 1.4 + 0.3, Math.random() * 6]);
+  function drawBg(t) {
+    if (!$('menu').classList.contains('on')) return;
+    var w = bg.width = innerWidth, h = bg.height = innerHeight;
+    var g = bgx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#07040a'); g.addColorStop(1, '#1a0806');
+    bgx.fillStyle = g; bgx.fillRect(0, 0, w, h);
+    for (var s = 0; s < stars.length; s++) { var st = stars[s]; bgx.fillStyle = 'rgba(255,240,230,' + (0.4 + 0.4 * Math.sin(t / 900 + st[3])) + ')'; bgx.fillRect(st[0] * w, st[1] * h, st[2], st[2]); }
+    var R = Math.max(w, h) * 0.7, cx = w * 0.5, cy = h + R * 0.55;
+    var pg = bgx.createRadialGradient(cx - R * 0.3, cy - R * 0.5, R * 0.1, cx, cy, R);
+    pg.addColorStop(0, '#d9582a'); pg.addColorStop(0.6, '#7a2412'); pg.addColorStop(1, '#2a0a05');
+    bgx.fillStyle = pg; bgx.beginPath(); bgx.arc(cx, cy, R, 0, 7); bgx.fill();
+    var hg = bgx.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.12); hg.addColorStop(0, 'rgba(255,120,60,0.35)'); hg.addColorStop(1, 'rgba(255,120,60,0)');
+    bgx.fillStyle = hg; bgx.beginPath(); bgx.arc(cx, cy, R * 1.12, 0, 7); bgx.fill();
+    requestAnimationFrame(drawBg);
+  }
+  requestAnimationFrame(drawBg);
+
+  // ================= painéis =================
+  function panel(id, on) { $(id).classList.toggle('on', !!on); }
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { b.closest('.panel').classList.remove('on'); }; });
+  var facPick = 'aurora', diffPick = 'normal', misPick = 0, facFor = 'skir', mapPick = 'rand';
+  function pickIn(sel, attr, val) { document.querySelectorAll(sel).forEach(function (b) { b.classList.toggle('sel', b.getAttribute(attr) === val); }); }
+  document.querySelectorAll('[data-fac]').forEach(function (b) { b.onclick = function () { facPick = b.dataset.fac; pickIn('[data-fac]', 'data-fac', facPick); }; });
+  document.querySelectorAll('[data-diff]').forEach(function (b) { b.onclick = function () { diffPick = b.dataset.diff; pickIn('[data-diff]', 'data-diff', diffPick); }; });
+  document.querySelectorAll('[data-map]').forEach(function (b) { b.onclick = function () { mapPick = b.dataset.map; pickIn('[data-map]', 'data-map', mapPick); }; });
+  function biomePick() { return mapPick === 'rand' ? G.BIOME_KEYS[Math.floor(Math.random() * G.BIOME_KEYS.length)] : mapPick; }
+
+  document.querySelectorAll('[data-go]').forEach(function (b) {
+    b.onclick = function () {
+      G.Snd.init(); G.Snd.play('click');
+      var go = b.dataset.go;
+      if (go === 'help') return panel('pHelp', 1);
+      if (go === 'online') { resetOnline(); return panel('pOnline', 1); }
+      facFor = go;
+      $('facTitle').textContent = go === 'camp' ? 'Campanha' : 'Contra o computador';
+      $('facSub').textContent = go === 'camp' ? 'Escolha sua facção e a missão.' : 'Escolha sua facção e a dificuldade. O computador fica com a outra.';
+      $('diffRow').hidden = go === 'camp'; $('mapRow').hidden = go === 'camp';
+      var ml = $('misList'); ml.innerHTML = ''; ml.hidden = go !== 'camp';
+      if (go === 'camp') {
+        var unlocked = parseInt(store('frubra_prog') || '0', 10);
+        misPick = Math.min(unlocked, G.MISSIONS.length - 1);
+        G.MISSIONS.forEach(function (m, k) {
+          var o = document.createElement('button'); o.className = 'opt' + (k === misPick ? ' sel' : ''); o.disabled = k > unlocked;
+          var bb = document.createElement('b'); bb.textContent = (k + 1) + '. ' + m.name; var sm = document.createElement('small'); sm.textContent = k > unlocked ? 'Complete a missão anterior para liberar.' : m.brief;
+          o.appendChild(bb); o.appendChild(sm);
+          o.onclick = function () { misPick = k; ml.querySelectorAll('.opt').forEach(function (x, j) { x.classList.toggle('sel', j === k); }); };
+          ml.appendChild(o);
+        });
+      }
+      panel('pFac', 1);
+    };
+  });
+  $('facGo').onclick = function () {
+    panel('pFac', 0);
+    var other = facPick === 'aurora' ? 'nyx' : 'aurora';
+    if (facFor === 'camp') startSolo({ factions: [facPick, other], mission: misPick });
+    else startSolo({ factions: [facPick, other], diff: diffPick, biome: biomePick() });
+  };
+
+  // ================= online =================
+  var oFac = 'aurora';
+  document.querySelectorAll('[data-ofac]').forEach(function (b) { b.onclick = function () { oFac = b.dataset.ofac; pickIn('[data-ofac]', 'data-ofac', oFac); }; });
+  function onStatus(t) { var s = $('onStatus'); s.hidden = !t; s.textContent = t || ''; }
+  function resetOnline() { $('onStep1').hidden = false; $('onStep2').hidden = true; onStatus(''); }
+  function whenPeer(cb) {
+    var n = 0; (function wait() { if (G.Net.available()) return cb(true); if (++n > 100) return cb(false); setTimeout(wait, 100); })();
+  }
+  $('onBack').onclick = function () { G.Net.stop(); panel('pOnline', 0); if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
+  $('onCreate').onclick = function () {
+    onStatus('Criando sala…');
+    whenPeer(function (ok) {
+      if (!ok) return onStatus('Não consegui carregar o módulo online. Verifique a internet e tente de novo.');
+      G.Net.host({
+        status: function (s) {
+          if (s !== 'waiting') return;
+          var link = G.Net.link(G.Net.code);
+          $('onLink').value = link; $('onStep1').hidden = true; $('onStep2').hidden = false;
+          $('onWa').href = 'https://wa.me/?text=' + encodeURIComponent('Bora jogar Fronteira Rubra? Abre este link: ' + link);
+          onStatus('Aguardando seu amigo abrir o link… Deixe esta tela aberta.');
+        },
+        open: function () {
+          var seed = (Math.random() * 1e9) | 0, facs = [oFac, oFac === 'aurora' ? 'nyx' : 'aurora'];
+          var bio = G.BIOME_KEYS[seed % G.BIOME_KEYS.length];
+          G.Net.send({ k: 'init', seed: seed, factions: facs, biome: bio });
+          panel('pOnline', 0);
+          startGame({ mode: 'host', seed: seed, factions: facs, me: 0, biome: bio });
+        },
+        msg: function (d) {
+          if (!d || A.mode !== 'host' || !A.S) return;
+          if (d.k === 'c' && d.c && typeof d.c === 'object') {
+            var c = d.c, ok = { c: String(c.c) };
+            if (Array.isArray(c.ids)) ok.ids = c.ids.slice(0, 60).map(Number);
+            ['x', 'y', 'tid', 'id'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) ok[k] = c[k]; });
+            if (typeof c.t === 'string') ok.t = c.t;
+            G.issue(A.S, 1, ok);
+          }
+        },
+        close: lost
+      });
+    });
+  };
+  $('onCopy').onclick = function () {
+    var v = $('onLink').value;
+    try { navigator.clipboard.writeText(v).then(function () { $('onCopy').textContent = 'Copiado!'; }, function () { $('onLink').select(); }); } catch (e) { $('onLink').select(); }
+  };
+  function lost(reason) {
+    if (A.mode === 'host' || A.mode === 'guest') {
+      if (!A.ended) { A.ended = true; showEnd(null, reason || 'A conexão caiu.'); }
+    } else onStatus(reason);
+    G.Net.stop();
+  }
+  function tryJoinFromHash() {
+    var m = /^#sala-([a-z0-9]{4,12})$/.exec(location.hash);
+    if (!m) return;
+    panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = true;
+    onStatus('Entrando na sala do seu amigo…');
+    whenPeer(function (ok) {
+      if (!ok) return onStatus('Não consegui carregar o módulo online. Verifique a internet e recarregue a página.');
+      G.Net.join(m[1], {
+        status: function () { onStatus('Conectando…'); },
+        open: function () { onStatus('Conectado! Esperando o anfitrião…'); },
+        msg: function (d) {
+          if (!d) return;
+          if (d.k === 'full') return lost('Essa sala já está cheia.');
+          if (d.k === 'init') { panel('pOnline', 0); history.replaceState(null, '', location.pathname + location.search); startGame({ mode: 'guest', init: d, me: 1 }); return; }
+          if (d.k === 's' && A.mode === 'guest' && A.S) G.applyState(A.S, d, 1);
+        },
+        close: lost
+      });
+    });
+  }
+
+  // ================= iniciar partidas =================
+  function startSolo(o) {
+    var seed = (Math.random() * 1e9) | 0, mission = o.mission !== undefined ? G.MISSIONS[o.mission] : null;
+    var cfg = { mode: 'solo', seed: seed, factions: o.factions, me: 0, diff: o.diff, missionIdx: o.mission, biome: mission ? mission.biome : o.biome };
+    if (mission) {
+      cfg.ai = mission.ai; cfg.armies = [mission.startArmy, mission.enemyArmy]; cfg.structures = [mission.startMods, mission.enemyMods]; cfg.credits = [mission.credits, mission.goal === 'survive' ? 400 : G.START_CREDITS];
+      cfg.mission = { goal: mission.goal, time: mission.time, name: mission.name };
+    } else cfg.ai = o.diff;
+    startGame(cfg);
+  }
+
+  function startGame(cfg) {
+    if (window.THREE) return startGameNow(cfg);
+    toast('Carregando gráficos 3D…');
+    G.whenThree(function (ok) { if (ok) startGameNow(cfg); else alertBox('Não consegui carregar os gráficos 3D. Verifique a internet e recarregue a página.'); });
+  }
+  function alertBox(t) { panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = true; onStatus(t); }
+  function startGameNow(cfg) {
+    A.cfg = cfg; A.mode = cfg.mode; A.me = cfg.me; A.ended = false; A.paused = false; A.msgIdx = 0;
+    A.ui = { sel: {}, pings: [], box: null, pending: null, boxMode: false, groups: {}, tab: 'u', ghost: null };
+    if (cfg.mode === 'guest') {
+      A.S = G.newMirror(cfg.init);
+    } else {
+      var aiArr = cfg.mode === 'solo' ? [null, { level: cfg.ai }] : null;
+      A.S = G.newGame({ seed: cfg.seed, biome: cfg.biome, factions: cfg.factions, ai: aiArr, armies: cfg.armies, structures: cfg.structures, credits: cfg.credits });
+      if (cfg.mission) A.S.mission = { goal: cfg.mission.goal, time: cfg.mission.time, start: A.S.time };
+    }
+    G.initMini(A.S);
+    $('menu').classList.remove('on'); $('game').classList.add('on');
+    if (!G.R.init(A.S, cv)) { quitToMenu(); alertBox('Seu navegador não conseguiu iniciar os gráficos 3D (WebGL).'); return; }
+    resize();
+    var b = A.S.map.bases[A.me];
+    G.view.d = W < H ? 19 : 15;
+    centerOn((b.x + 0.5) * G.TILE, (b.y + 0.5) * G.TILE);
+    A.ui.tab = 'u'; buildBar(); cmdSig = ''; lastHud = 0;
+    G.Snd.init(); G.Snd.ambient(true);
+    var fac = G.FACTIONS[(cfg.factions || cfg.init.factions)[A.me]];
+    if (cfg.mission) toast(cfg.mission.name + ': ' + G.MISSIONS[cfg.missionIdx].brief);
+    else toast('Você comanda o ' + fac.name + '. Destrua o QG inimigo!');
+    last = performance.now(); acc = 0;
+  }
+
+  function quitToMenu() {
+    if (A.mode === 'host' || A.mode === 'guest') G.Net.stop();
+    A.mode = null; A.S = null; G.Snd.ambient(false); if (window.speechSynthesis) speechSynthesis.cancel();
+    ['pPause', 'end'].forEach(function (p) { panel(p, 0); });
+    $('game').classList.remove('on'); $('menu').classList.add('on');
+    requestAnimationFrame(drawBg);
+  }
+
+  // ================= comandos =================
+  A.cmd = function (c) {
+    if (!A.S || A.S.winner >= 0) return;
+    if (A.mode === 'guest') G.Net.send({ k: 'c', c: c }); else G.issue(A.S, A.me, c);
+    if (c.c === 'build' || c.c === 'place' || c.c === 'upgrade') G.Snd.play('build'); else G.Snd.play('click');
+    var fac = A.S.players[A.me].f;
+    if (c.c === 'move' || c.c === 'patrol') G.Voice.ack(fac, 'move');
+    else if (c.c === 'amove' || c.c === 'attack') G.Voice.ack(fac, 'attack');
+    else if (c.c === 'deploy') G.Voice.ack(fac, 'deploy');
+  };
+  function selIds(filter) {
+    var out = [];
+    for (var id in A.ui.sel) { var e = A.S.byId[id]; if (e && e.hp > 0 && e.o === A.me && !G.TYPES[e.t].building && (!filter || filter(e))) out.push(e.id); }
+    return out;
+  }
+  function order(kind, x, y) {
+    var ids = selIds(); if (!ids.length) return false;
+    A.cmd({ c: kind, ids: ids, x: x, y: y });
+    A.ui.pings.push({ x: x, y: y, c: kind, age: 0 });
+    return true;
+  }
+
+  // ================= câmera e entrada =================
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    if (G.R.ready) G.R.resize(W, H);
+  }
+  addEventListener('resize', resize);
+  function worldSize() { return A.S ? A.S.map.N * G.TILE : 2048; }
+  function clampCam() { G.view.clamp(); }
+  function centerOn(x, y) { G.view.center(x, y); }
+  function toWorld(sx, sy) { return G.screenToWorld(sx, sy); }
+  function onScreen(x, y, m) { var p = G.worldToScreen(x, y, 0.3); m = m || 0; return p.x > -m && p.y > -m && p.x < W + m && p.y < H + m; }
+
+  function pick(sx, sy, touch) {
+    var S = A.S, best = null, bd = 1e9, tol = touch ? 18 : 6;
+    for (var i = 0; i < S.ents.length; i++) {
+      var e = S.ents[i]; if (e.hp <= 0) continue;
+      if (e.o !== A.me && !G.seenBy(S, A.me, e)) continue;
+      var T = G.TYPES[e.t], hh = T.air ? 1.9 : (T.building ? 0.5 : 0.35);
+      var p = G.worldToScreen(e.x, e.y, hh), q = G.worldToScreen(e.x + T.size * 0.75, e.y, hh), rad = Math.abs(q.x - p.x);
+      var d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < rad + tol && d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  var ptrs = new Map(), pinch = null, gesture = null, lastTap = { t: 0, type: null };
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  cv.addEventListener('pointerdown', function (e) {
+    G.Snd.init();
+    cv.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), b: e.button, touch: e.pointerType !== 'mouse' });
+    if (ptrs.size === 2) {
+      var p = Array.from(ptrs.values());
+      pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2 };
+      gesture = 'pinch'; A.ui.box = null;
+    } else if (ptrs.size === 1) gesture = null;
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (A.S && A.ui.pending && A.ui.pending.indexOf('place:') === 0 && e.pointerType === 'mouse') { var gw = toWorld(e.clientX, e.clientY); A.ui.ghost = { t: A.ui.pending.slice(6), x: gw.x, y: gw.y, ok: !G.canPlace(A.S, A.me, A.ui.pending.slice(6), gw.x, gw.y) }; }
+    var p = ptrs.get(e.pointerId); if (!p) return;
+    var px = p.x, py = p.y; p.x = e.clientX; p.y = e.clientY;
+    if (gesture === 'pinch' && ptrs.size >= 2) {
+      var a = Array.from(ptrs.values()), d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2;
+      G.view.pan(pinch.mx, pinch.my, mx, my);
+      if (pinch.d > 0) G.view.zoomAt(mx, my, d / pinch.d);
+      pinch.mx = mx; pinch.my = my; pinch.d = d;
+      return;
+    }
+    if (ptrs.size !== 1) return;
+    if (!gesture && Math.hypot(p.x - p.sx, p.y - p.sy) > 9) {
+      if (p.touch) gesture = A.ui.boxMode ? 'box' : 'pan';
+      else gesture = p.b === 0 ? 'box' : 'pan';
+    }
+    if (gesture === 'pan') G.view.pan(px, py, p.x, p.y);
+    else if (gesture === 'box') A.ui.box = { x0: p.sx, y0: p.sy, x1: p.x, y1: p.y };
+  });
+  function endPtr(e) {
+    var p = ptrs.get(e.pointerId); if (!p) return;
+    ptrs.delete(e.pointerId);
+    if (gesture === 'pinch') { if (ptrs.size === 0) gesture = null; return; }
+    if (gesture === 'box' && A.ui.box) { boxSelect(A.ui.box, e.shiftKey); A.ui.box = null; gesture = null; return; }
+    if (!gesture && e.type === 'pointerup') tap(p.x, p.y, p.touch, p.b, e.shiftKey);
+    gesture = null;
+  }
+  cv.addEventListener('pointerup', endPtr);
+  cv.addEventListener('pointercancel', endPtr);
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); G.view.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
+
+  function boxSelect(b, add) {
+    var x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
+    if (!add) A.ui.sel = {};
+    var n = 0;
+    A.S.ents.forEach(function (e) {
+      if (e.o !== A.me || e.hp <= 0 || G.TYPES[e.t].building) return;
+      var p = G.worldToScreen(e.x, e.y, G.TYPES[e.t].air ? 1.9 : 0.35);
+      if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) { A.ui.sel[e.id] = 1; n++; }
+    });
+    if (n) G.Snd.play('click');
+    if (isTouch) { A.ui.boxMode = false; cmdSig = ''; }
+  }
+
+  function tap(sx, sy, touch, button, shift) {
+    if (!A.S) return;
+    var w = toWorld(sx, sy), e = pick(sx, sy, touch), ui = A.ui, hasSel = selIds().length > 0, now = performance.now();
+    if (ui.pending === 'strike') { A.cmd({ c: 'strike', x: w.x, y: w.y }); ui.pending = null; cmdSig = ''; return; }
+    if (ui.pending && ui.pending.indexOf('place:') === 0) {
+      if (!touch && button === 2) { ui.pending = null; ui.ghost = null; cmdSig = ''; return; }
+      var pt = ui.pending.slice(6), why = G.canPlace(A.S, A.me, pt, w.x, w.y);
+      if (why) { toast(why); G.Voice.say(why, A.S.players[A.me].f); return; }
+      A.cmd({ c: 'place', t: pt, x: w.x, y: w.y });
+      if (!shift) { ui.pending = null; ui.ghost = null; cmdSig = ''; }
+      return;
+    }
+    var right = !touch && button === 2;
+    if (ui.pending === 'amove' || ui.pending === 'patrol') {
+      if (e && e.o !== A.me && hasSel) A.cmd({ c: 'attack', ids: selIds(), tid: e.id });
+      else order(ui.pending, w.x, w.y);
+      if (!shift) { ui.pending = null; cmdSig = ''; }
+      return;
+    }
+    if (right || (touch && hasSel && (!e || e.o !== A.me))) {
+      if (e && e.o !== A.me) { var ids = selIds(); if (ids.length) { A.cmd({ c: 'attack', ids: ids, tid: e.id }); ui.pings.push({ x: e.x, y: e.y, c: 'amove', age: 0 }); } }
+      else order('move', w.x, w.y);
+      return;
+    }
+    // seleção
+    if (e) {
+      var dbl = now - lastTap.t < 350 && lastTap.type === e.t;
+      if (!shift) ui.sel = {};
+      if (dbl && e.o === A.me) {
+        A.S.ents.forEach(function (x) { if (x.o === A.me && x.t === e.t && x.hp > 0 && onScreen(x.x, x.y)) ui.sel[x.id] = 1; });
+      } else if (shift && ui.sel[e.id]) delete ui.sel[e.id];
+      else ui.sel[e.id] = 1;
+      lastTap = { t: now, type: e.t };
+      G.Snd.play('click');
+    } else if (!touch) ui.sel = {};
+  }
+
+  // teclado
+  var keys = {};
+  addEventListener('keydown', function (e) {
+    if (!A.S || !$('game').classList.contains('on')) return;
+    keys[e.key] = 1;
+    var k = e.key.toLowerCase();
+    if (k === 'a') { A.ui.pending = 'amove'; cmdSig = ''; }
+    else if (k === 'p') { A.ui.pending = 'patrol'; cmdSig = ''; }
+    else if (k === 'h' || k === 's') A.cmd({ c: 'stop', ids: selIds() });
+    else if (k === 'd') A.cmd({ c: 'deploy', ids: selIds() });
+    else if (k === 'b') { A.ui.pending = 'strike'; cmdSig = ''; }
+    else if (k === 'escape') { if (A.ui.pending) A.ui.pending = null; else A.ui.sel = {}; cmdSig = ''; }
+    else if (k === ' ') { var hq = A.S.byId[A.S.players[A.me].hq]; var b = A.S.map.bases[A.me]; centerOn(hq ? hq.x : (b.x + .5) * G.TILE, hq ? hq.y : (b.y + .5) * G.TILE); e.preventDefault(); }
+    else if (/^[1-9]$/.test(k)) {
+      if (e.ctrlKey || e.metaKey) { A.ui.groups[k] = selIds(); e.preventDefault(); toast('Grupo ' + k + ' definido.'); }
+      else if (A.ui.groups[k]) { A.ui.sel = {}; A.ui.groups[k].forEach(function (id) { if (A.S.byId[id]) A.ui.sel[id] = 1; }); }
+    }
+  });
+  addEventListener('keyup', function (e) { delete keys[e.key]; });
+
+  // minimapa: toque/clique move a câmera
+  function miniMove(e) {
+    var r = mini.getBoundingClientRect(), ws = worldSize();
+    centerOn((e.clientX - r.left) / r.width * ws, (e.clientY - r.top) / r.height * ws);
+  }
+  mini.addEventListener('pointerdown', function (e) {
+    mini.setPointerCapture(e.pointerId);
+    if (e.button === 2 || (A.ui.pending && A.ui.pending !== 'strike')) {
+      var r = mini.getBoundingClientRect(), ws = worldSize();
+      order(A.ui.pending || 'move', (e.clientX - r.left) / r.width * ws, (e.clientY - r.top) / r.height * ws);
+      A.ui.pending = null; cmdSig = ''; return;
+    }
+    miniMove(e);
+  });
+  mini.addEventListener('pointermove', function (e) { if (e.buttons) miniMove(e); });
+  mini.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // ================= HUD =================
+  function icon(c, t, f) {
+    G.R.icon(c, t, f);
+  }
+  function buildBar() {
+    var bar = $('buildBar'); bar.innerHTML = '';
+    var f = A.S.players[A.me].f;
+    var tabB = document.createElement('button'); tabB.className = 'ub tab'; tabB.innerHTML = A.ui.tab === 'u' ? '<b>MÓDULOS</b><span class=n>construir base</span>' : '<b>UNIDADES</b><span class=n>treinar</span>';
+    tabB.onclick = function () { A.ui.tab = A.ui.tab === 'u' ? 'b' : 'u'; A.ui.pending = null; A.ui.ghost = null; cmdSig = ''; G.Snd.play('click'); buildBar(); };
+    bar.appendChild(tabB);
+    if (A.ui.tab === 'b') {
+      G.FACTIONS[f].modules.forEach(function (t) {
+        var T = G.TYPES[t], b = document.createElement('button');
+        b.className = 'ub mod'; b.dataset.m = t; b.title = T.name + ' — ' + T.desc;
+        var c = document.createElement('canvas'); icon(c, t, f); b.appendChild(c);
+        var n = document.createElement('span'); n.className = 'n'; n.textContent = T.name; b.appendChild(n);
+        var co = document.createElement('span'); co.className = 'c'; co.textContent = T.cost; b.appendChild(co);
+        b.onclick = function () {
+          var P = A.S.players[A.me];
+          if (P.credits < T.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', f); return; }
+          A.ui.pending = A.ui.pending === 'place:' + t ? null : 'place:' + t; A.ui.ghost = null; cmdSig = '';
+          if (A.ui.pending) toast('Toque no chão perto da base para construir: ' + T.name + '.');
+        };
+        bar.appendChild(b);
+      });
+      return;
+    }
+    G.FACTIONS[f].units.forEach(function (t) {
+      var T = G.TYPES[t], b = document.createElement('button');
+      b.className = 'ub'; b.dataset.t = t; b.title = T.name + ' — ' + T.desc;
+      var c = document.createElement('canvas'); icon(c, t, f); b.appendChild(c);
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = T.name; b.appendChild(n);
+      var co = document.createElement('span'); co.className = 'c'; co.textContent = T.cost; b.appendChild(co);
+      var q = document.createElement('span'); q.className = 'q'; q.hidden = true; b.appendChild(q);
+      var pg = document.createElement('span'); pg.className = 'pg'; b.appendChild(pg);
+      var lk = document.createElement('span'); lk.className = 'lk'; lk.textContent = '🔒'; lk.hidden = true; b.appendChild(lk);
+      var press = 0, held = false;
+      b.addEventListener('pointerdown', function () { held = false; press = setTimeout(function () { held = true; A.cmd({ c: 'cancel', t: t }); }, 550); });
+      b.addEventListener('pointerup', function () { clearTimeout(press); });
+      b.addEventListener('pointerleave', function () { clearTimeout(press); });
+      b.onclick = function () {
+        if (held) return;
+        if (!G.producers(A.S, A.me, t).length) { var nt = G.needText(A.S, A.me, t); toast(nt); G.Voice.say(nt, f); return; }
+        A.cmd({ c: 'build', t: t });
+      };
+      b.oncontextmenu = function (e) { e.preventDefault(); clearTimeout(press); if (!held) A.cmd({ c: 'cancel', t: t }); held = true; };
+      bar.appendChild(b);
+    });
+  }
+
+  var cmdSig = '';
+  function cmdBar() {
+    var S = A.S, ids = selIds(), P = S.players[A.me], st = G.FACTIONS[P.f].strike;
+    var canDeploy = ids.some(function (id) { return G.TYPES[S.byId[id].t].deploy; });
+    var selB = null; var sk = Object.keys(A.ui.sel); if (sk.length === 1) { var sb = S.byId[sk[0]]; if (sb && sb.o === A.me && G.TYPES[sb.t].up) selB = sb; }
+    var canUp = selB && selB.lv < 2 && selB.bp >= 1 && !selB.upg;
+    var sig = [ids.length > 0, canDeploy, A.ui.pending, A.ui.boxMode, Math.ceil(P.strikeCd), P.credits >= st.cost, selB && selB.id, canUp, canUp && P.credits >= G.TYPES[selB.t].up.cost].join('|');
+    if (sig === cmdSig) return; cmdSig = sig;
+    var bar = $('cmdBar'); bar.innerHTML = '';
+    function btn(label, on, fn, cls) { var b = document.createElement('button'); b.className = 'cb' + (on ? ' on' : '') + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = function () { G.Snd.play('click'); fn(); cmdSig = ''; }; bar.appendChild(b); }
+    if (ids.length) {
+      btn('Atacar', A.ui.pending === 'amove', function () { A.ui.pending = A.ui.pending === 'amove' ? null : 'amove'; });
+      btn('Patrulhar', A.ui.pending === 'patrol', function () { A.ui.pending = A.ui.pending === 'patrol' ? null : 'patrol'; });
+      btn('Parar', false, function () { A.cmd({ c: 'stop', ids: selIds() }); });
+      if (canDeploy) btn('Instalar', false, function () { A.cmd({ c: 'deploy', ids: selIds() }); });
+      btn('Desmarcar', false, function () { A.ui.sel = {}; A.ui.pending = null; });
+    } else if (selB) {
+      var UT = G.TYPES[selB.t];
+      if (canUp) btn((G.FACTIONS[P.f].kind === 'alien' ? 'Evoluir · ' : 'Melhorar · ') + UT.up.cost, false, function () { if (P.credits < UT.up.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', P.f); return; } A.cmd({ c: 'upgrade', id: selB.id }); }, P.credits >= UT.up.cost ? '' : 'off');
+      btn('Desmarcar', false, function () { A.ui.sel = {}; });
+    } else {
+      btn('Exército', false, function () { A.ui.sel = {}; S.ents.forEach(function (e) { var r = G.TYPES[e.t].role; if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building && r !== 'ext' && r !== 'tower') A.ui.sel[e.id] = 1; }); });
+    }
+    var stLabel = P.strikeCd > 0 ? st.name + ' (' + Math.ceil(P.strikeCd) + 's)' : st.name + ' · ' + st.cost;
+    btn(stLabel, A.ui.pending === 'strike', function () { if (P.strikeCd > 0 || P.credits < st.cost) { toast(P.strikeCd > 0 ? 'Recarregando.' : 'Créditos insuficientes.'); return; } A.ui.pending = A.ui.pending === 'strike' ? null : 'strike'; if (A.ui.pending) toast('Toque no alvo do ataque.'); }, P.strikeCd > 0 || P.credits < st.cost ? 'off' : '');
+    if (isTouch) btn('Caixa', A.ui.boxMode, function () { A.ui.boxMode = !A.ui.boxMode; if (A.ui.boxMode) toast('Arraste para selecionar várias unidades.'); });
+    btn('Base', false, function () { var hq = S.byId[P.hq], b = S.map.bases[A.me]; centerOn(hq ? hq.x : (b.x + .5) * G.TILE, hq ? hq.y : (b.y + .5) * G.TILE); });
+  }
+
+  var lastHud = 0;
+  function hud(now) {
+    var S = A.S, P = S.players[A.me];
+    // limpa seleção de mortos
+    for (var id in A.ui.sel) { var e = S.byId[id]; if (!e || e.hp <= 0) delete A.ui.sel[id]; }
+    cmdBar();
+    if (now - lastHud < 150) return; lastHud = now;
+    $('hCr').textContent = '⚡ ' + Math.floor(P.credits) + '/' + (P.cap || 0) + (W > 600 ? ' (+' + (P.rate || 0) + '/s)' : '');
+    var pop = 0; S.ents.forEach(function (e) { if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building) pop++; });
+    $('hPop').textContent = pop + '/' + (P.popCap || G.POP);
+    var ph = (S.time % G.DAY), night = ph >= G.DAY / 2, left = Math.ceil((night ? G.DAY : G.DAY / 2) - ph);
+    $('hClock').textContent = (night ? 'Noite ' : 'Dia ') + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+    $('hClock').style.color = G.favored(S, A.me) ? '#6dff9a' : '#ff9a7a';
+    var obj = '';
+    if (S.mission && S.mission.goal === 'survive') { var rem = Math.max(0, Math.ceil(S.mission.time - (S.time - S.mission.start))); obj = 'Resista: ' + Math.floor(rem / 60) + ':' + ('0' + rem % 60).slice(-2); }
+    else obj = A.mode === 'solo' ? 'Destrua o QG inimigo' : (A.mode === 'host' ? 'Online · anfitrião' : 'Online · convidado');
+    $('hObj').textContent = obj;
+    // botões de produção
+    var counts = P.qc || {}, prog = P.qp || {};
+    document.querySelectorAll('#buildBar .ub').forEach(function (b) {
+      if (b.dataset.m) { var MT = G.TYPES[b.dataset.m]; b.classList.toggle('off', P.credits < MT.cost); b.classList.toggle('on', A.ui.pending === 'place:' + b.dataset.m); return; }
+      var t = b.dataset.t; if (!t) return;
+      var T = G.TYPES[t], q = b.querySelector('.q'), pg = b.querySelector('.pg'), lk = b.querySelector('.lk');
+      q.hidden = !counts[t]; q.textContent = counts[t] || '';
+      pg.style.width = prog[t] ? Math.min(100, prog[t] * 100) + '%' : '0';
+      var locked = !G.producers(S, A.me, t).length; lk.hidden = !locked;
+      b.classList.toggle('off', locked || P.credits < T.cost);
+    });
+    // informação da seleção
+    var ids = Object.keys(A.ui.sel), info = '';
+    if (ids.length === 1) { var se = S.byId[ids[0]]; if (se) { var ST = G.TYPES[se.t]; info = ST.name + (ST.up ? ' nv.' + (se.lv || 1) : '') + ' · ' + Math.ceil(se.hp) + '/' + ST.hp + (se.o !== A.me ? ' (inimigo)' : '');
+      if (se.o === A.me && se.bp < 1) info += ' — construindo ' + Math.floor(se.bp * 100) + '%';
+      else if (se.o === A.me && se.upg) info += ' — melhorando ' + Math.floor(se.upg * 100) + '%';
+      else if (ST.desc && se.o === A.me) info += ' — ' + ST.desc; } }
+    else if (ids.length > 1) info = ids.length + ' unidades selecionadas';
+    if (A.ui.pending === 'amove') info = 'Toque no destino: as unidades atacam o que encontrarem.';
+    if (A.ui.pending === 'patrol') info = 'Toque no ponto de patrulha.';
+    if (A.ui.pending === 'strike') info = 'Toque no alvo do ataque especial.';
+    if (A.ui.pending && A.ui.pending.indexOf('place:') === 0) info = 'Toque no chão perto da base para construir ' + G.TYPES[A.ui.pending.slice(6)].name + '.';
+    $('selinfo').textContent = info;
+  }
+
+  function toast(text) {
+    var box = $('toasts'), d = document.createElement('div'); d.className = 'toast'; d.textContent = text;
+    box.appendChild(d); setTimeout(function () { d.remove(); }, 3300);
+    while (box.children.length > 3) box.firstChild.remove();
+  }
+
+  // ================= fim de jogo =================
+  function showEnd(won, reason) {
+    var S = A.S, me = A.me;
+    $('endT').textContent = won === null ? 'Partida encerrada' : won ? 'Vitória!' : 'Derrota';
+    $('endT').style.color = won === null ? '' : won ? '#6dff9a' : '#ff6a5a';
+    $('endS').textContent = reason || '';
+    var st = $('endStats'); st.innerHTML = '';
+    if (S) {
+      var rows = [['Tempo de partida', Math.floor(S.time / 60) + ' min'], ['Inimigos destruídos', S.players[me].killed], ['Unidades perdidas', S.players[me].lost]];
+      rows.forEach(function (r) { var a = document.createElement('span'); a.textContent = r[0]; var b = document.createElement('b'); b.textContent = r[1]; st.appendChild(a); st.appendChild(b); });
+    }
+    var camp = A.cfg.mission && A.cfg.missionIdx !== undefined;
+    $('endNext').hidden = !(camp && won && A.cfg.missionIdx < G.MISSIONS.length - 1);
+    $('endAgain').hidden = A.mode !== 'solo';
+    if (camp && won) {
+      var prog = parseInt(store('frubra_prog') || '0', 10);
+      if (A.cfg.missionIdx + 1 > prog) store('frubra_prog', String(Math.min(G.MISSIONS.length - 1, A.cfg.missionIdx + 1)));
+      if (A.cfg.missionIdx === G.MISSIONS.length - 1) $('endS').textContent = 'Campanha concluída! A fronteira é sua.';
+    }
+    panel('end', 1);
+    G.Snd.play(won ? 'alert' : 'big');
+  }
+  $('endMenu').onclick = quitToMenu;
+  $('endAgain').onclick = function () { panel('end', 0); var c = A.cfg; startSolo({ factions: c.factions, mission: c.missionIdx, diff: c.diff, biome: c.biome }); };
+  $('endNext').onclick = function () { panel('end', 0); var c = A.cfg; startSolo({ factions: c.factions, mission: c.missionIdx + 1 }); };
+  $('pause').onclick = function () {
+    if (A.mode === 'solo') A.paused = true;
+    $('pauseInfo').textContent = A.mode === 'solo' ? 'O jogo está pausado.' : 'Partidas online não pausam: o jogo continua rodando.';
+    panel('pPause', 1);
+  };
+  $('resume').onclick = function () { A.paused = false; panel('pPause', 0); last = performance.now(); };
+  $('quit').onclick = quitToMenu;
+  function qLabel() { $('quality').textContent = 'Gráficos: ' + (G.quality === 'leve' ? 'leves (para celular antigo)' : 'alto') + ' — vale na próxima partida'; }
+  qLabel();
+  $('quality').onclick = function () { G.setQuality(G.quality === 'leve' ? 'alto' : 'leve'); qLabel(); };
+  $('mute').onclick = function () { G.Snd.on = !G.Snd.on; $('mute').textContent = G.Snd.on ? 'Som' : 'Mudo'; store('frubra_mute', G.Snd.on ? '0' : '1'); G.Snd.ambient(G.Snd.on && !!A.S); if (!G.Snd.on && window.speechSynthesis) speechSynthesis.cancel(); };
+  if (store('frubra_mute') === '1') { G.Snd.on = false; $('mute').textContent = 'Mudo'; }
+  document.addEventListener('visibilitychange', function () { if (document.hidden && A.mode === 'solo' && A.S && !A.ended) { A.paused = true; $('pauseInfo').textContent = 'O jogo está pausado.'; panel('pPause', 1); } });
+
+  // ================= laço principal =================
+  var last = performance.now(), acc = 0, frameN = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!A.S || !$('game').classList.contains('on')) return;
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    var S = A.S;
+    if (A.mode === 'guest') { G.lerpMirror(S); G.ageFx(S, dt); }
+    else if (!A.paused) {
+      acc += dt;
+      var steps = 0;
+      while (acc >= G.TICK && steps++ < 5) {
+        acc -= G.TICK;
+        G.step(S);
+        if (A.mode === 'solo') G.aiThink(S, 1, G.TICK);
+        if (A.mode === 'host') { if (S.tick % 2 === 0) { G.Net.send(G.packState(S, 1, S.tick % 40 === 0)); S.newFx = []; } }
+        else S.newFx = [];
+      }
+      if (steps >= 5) acc = 0;
+    }
+    // câmera por teclado
+    var sp = 700 * dt * G.view.d / 15;
+    if (keys.ArrowLeft) G.view.x -= sp; if (keys.ArrowRight) G.view.x += sp; if (keys.ArrowUp) G.view.y -= sp; if (keys.ArrowDown) G.view.y += sp;
+    clampCam();
+    A.ui.pings.forEach(function (p) { p.age += dt; });
+    // sons dos efeitos visíveis
+    for (var i = 0; i < S.fx.length; i++) {
+      var f = S.fx[i]; if (f._s) continue; f._s = 1;
+      var fx = f.x !== undefined ? f.x : f.x1, fy = f.y !== undefined ? f.y : f.y1;
+      if (f.k === 'spawn' && f.o === A.me && f.u) G.Voice.ack(S.players[A.me].f, 'ready');
+      if (f.k === 'land' && f.o === A.me) G.Snd.play('land');
+      if (!onScreen(fx, fy, 60)) continue;
+      if (f.k === 'shot') G.Snd.play(G.FACTIONS[f.f] && G.FACTIONS[f.f].kind === 'alien' ? 'zap' : 'shot', f.heavy ? 1.4 : 0.7);
+      else if (f.k === 'boom') G.Snd.play(f.small ? 'boom' : 'big', 0.8);
+      else if (f.k === 'strike') G.Snd.play('big', 1.3);
+      else if (f.k === 'relic') G.Snd.play('alert');
+      else if (f.k === 'bolt') G.Snd.play('zap', 1.5);
+    }
+    // mensagens
+    while (A.msgIdx < S.msgs.length) {
+      var m = S.msgs[A.msgIdx++];
+      if (m.p === A.me || m.p === -1) { toast(m.text); if (/Alerta|destruído|erupção|ataque|mina/.test(m.text)) G.Snd.play('alert'); G.Voice.event(S.players[A.me].f, m.text); }
+    }
+    G.R.render(S, A.me, A.ui, dt);
+    if (++frameN % 3 === 0) G.drawMini(mini, S, A.me);
+    var bx = A.ui.box;
+    if (bx) { boxEl.hidden = false; boxEl.style.left = Math.min(bx.x0, bx.x1) + 'px'; boxEl.style.top = Math.min(bx.y0, bx.y1) + 'px'; boxEl.style.width = Math.abs(bx.x1 - bx.x0) + 'px'; boxEl.style.height = Math.abs(bx.y1 - bx.y0) + 'px'; } else boxEl.hidden = true;
+    hud(now);
+    if (S.winner >= 0 && !A.ended) {
+      A.ended = true;
+      var won = S.winner === A.me;
+      setTimeout(function () { showEnd(won, won ? (S.mission && S.mission.goal === 'survive' ? 'Você resistiu até a chegada dos reforços.' : 'O QG inimigo foi destruído.') : 'Seu QG foi destruído.'); }, 1200);
+    }
+  }
+  requestAnimationFrame(frame);
+  tryJoinFromHash();
+  addEventListener('hashchange', tryJoinFromHash);
+})();
