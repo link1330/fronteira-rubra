@@ -93,7 +93,7 @@
   $('onBack').onclick = function () { G.Net.stop(); LOB = null; A.lobView = null; panel('pOnline', 0); if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 
   var FNAME = { aurora: 'Aurora', nyx: 'Nyx' }, LVNAME = { facil: 'fácil', normal: 'normal', dificil: 'difícil' };
-  function lobPublic() { return LOB.slots.map(function (s) { return { k: s.k, name: s.name, f: s.f, lv: s.lv, on: s.k !== 'human' || G.Net.online(s.gid) }; }); }
+  function lobPublic() { return LOB.slots.map(function (s) { return { k: s.k, name: s.name, f: s.f, lv: s.lv, hasUid: !!s.uid, on: s.k !== 'human' || G.Net.online(s.gid) }; }); }
   function syncLobby() {
     if (!LOB) return;
     var pub = lobPublic();
@@ -167,7 +167,7 @@
       });
     });
   };
-  function initFor(idx) { var g = A.NG; return { k: 'init', seed: g.seed, factions: g.factions, biome: g.biome, teams: g.teams, names: g.names, me: idx }; }
+  function initFor(idx) { var g = A.NG; return { k: 'init', seed: g.seed, factions: g.factions, biome: g.biome, teams: g.teams, names: g.names, uids: g.uids, me: idx }; }
   function hostOpen(gid, again, hello) {
     var name = String((hello && hello.name) || '').slice(0, 24);
     if (A.S && A.mode === 'host' && A.NG) { // partida em andamento: só quem já estava nela pode voltar
@@ -198,7 +198,7 @@
       }
       return;
     }
-    if (LOB && d && d.k === 'name') { LOB.slots.forEach(function (s) { if (s.gid === gid) s.name = String(d.name || '').slice(0, 24) || s.name; }); syncLobby(); return; }
+    if (LOB && d && d.k === 'name') { LOB.slots.forEach(function (s) { if (s.gid === gid) { s.name = String(d.name || '').slice(0, 24) || s.name; if (typeof d.uid === 'string' && /^[A-Za-z0-9]{10,64}$/.test(d.uid)) s.uid = d.uid; } }); syncLobby(); return; }
     if (LOB && d && d.k === 'fac') { LOB.slots.forEach(function (s) { if (s.gid === gid) s.f = d.f === 'nyx' ? 'nyx' : 'aurora'; }); syncLobby(); }
   }
   function hostDrop(gid) {
@@ -228,7 +228,9 @@
     var facs = filled.map(function (s) { return s.f; }), names = filled.map(function (s, i) { return s.k === 'ai' ? 'Computador' : (s.name || 'Jogador ' + (i + 1)); });
     var teams = LOB.mode === '2v2' ? [0, 1, 0, 1] : filled.map(function (s, i) { return i; });
     var ai = filled.map(function (s) { return s.k === 'ai' ? { level: s.lv || 'normal' } : null; });
-    A.NG = { seed: seed, factions: facs, biome: bio, teams: teams, names: names, gids: {}, away: {} };
+    var uids = filled.map(function (s) { return s.k === 'host' ? (G.Social && G.Social.uid ? G.Social.uid() : '') : s.k === 'human' ? (s.uid || '') : ''; });
+    A.NG = { seed: seed, factions: facs, biome: bio, teams: teams, names: names, uids: uids, gids: {}, away: {} };
+    if (G.Social && G.Social.befriend) G.Social.befriend(uids);
     filled.forEach(function (s, idx) { if (s.k === 'human') A.NG.gids[s.gid] = idx; });
     for (var g in A.NG.gids) G.Net.sendTo(g, initFor(A.NG.gids[g]));
     panel('pOnline', 0);
@@ -284,14 +286,16 @@
           if (d.k === 'full') return lost(d.why || 'Essa sala já está cheia.');
           if (d.k === 'lobby') {
             if (A.S && A.mode === 'guest') { if (!A.ended) return; leaveGame(); } // partida acabou e o anfitrião voltou para a sala
-            var nm = myName(); if (nm && d.slots[d.you] && d.slots[d.you].name !== nm) G.Net.send({ k: 'name', name: nm });
+            var nm = myName(); var su = G.Social && G.Social.uid ? G.Social.uid() : ''; if (nm && d.slots[d.you] && (d.slots[d.you].name !== nm || (su && !d.slots[d.you].hasUid))) G.Net.send({ k: 'name', name: nm, uid: su });
             A.lobView = d; panel('pOnline', 1); $('onStep1').hidden = true; $('onStep2').hidden = false;
             onStatus(''); drawLobby(d, false); return;
           }
           if (d.k === 'init') {
             if (A.mode === 'guest' && A.S && A.cfg.init.seed === d.seed) { netWait(''); toast('Conexão restabelecida!'); return; }
             if (A.S) leaveGame();
-            panel('pOnline', 0); history.replaceState(null, '', location.pathname + location.search); startGame({ mode: 'guest', init: d, me: d.me }); return;
+            panel('pOnline', 0); history.replaceState(null, '', location.pathname + location.search); startGame({ mode: 'guest', init: d, me: d.me });
+            if (G.Social && G.Social.befriend && Array.isArray(d.uids)) G.Social.befriend(d.uids);
+            return;
           }
           if (d.k === 's' && A.mode === 'guest' && A.S) { A.lastSnap = performance.now(); G.applyState(A.S, d, A.me); }
         },

@@ -215,6 +215,18 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .acct{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:1px solid var(--line);background:var(--glass);border-radius:999px;min-height:44px;z-index:2}
 .av{width:32px;height:32px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:#3a1a10;font-weight:700;object-fit:cover}
 .av.g{background:#fff;color:#4285f4}
+.mfr{width:min(420px,100%);margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(20,12,10,.72);backdrop-filter:blur(6px)}
+.mfh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.mfh b{font-size:14px}.mfh span{flex:1;font-size:12px;color:#8dff9a}
+.mfh button{font-size:12px;padding:5px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit}
+.mfl{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.mfc{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;width:64px;background:none;border:0;color:inherit;padding:0;cursor:pointer}
+.mfc .avw{position:relative}.mfc .av{width:42px;height:42px;font-size:16px}
+.mfc .dot{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#555;border:2px solid #140c0a}
+.mfc.on .dot{background:#5dff8f}.mfc.play .dot{background:#ffb347}
+.mfc small{font-size:11px;max-width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mfc em{font-size:10px;font-style:normal;color:#a99}
+.mfc.on em{color:#8dff9a}.mfc.play em{color:#ffc27a}
+.mfe{font-size:12.5px;color:#bba;margin:2px 0}
+.frh{font-size:13px;color:#8dff9a;margin:4px 0 0}.frh2{font-size:15px;margin:14px 0 4px}
 .flist{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-height:46vh;overflow:auto}
 .fr{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:#1c0f0b}
 .fr.me{border:0;background:none;padding:0;margin-bottom:6px}.fr.me:empty{display:none}
@@ -248,6 +260,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <button class="go" id="gateIn" hidden>Entrar com Google</button>
     <button class="ghost" id="gateRetry" hidden>Tentar de novo</button>
     <button class="ghost" id="gateOut" hidden>Entrar com outra conta</button>
+  </div>
+  <div id="menuFriends" class="mfr" hidden>
+    <div class="mfh"><b>Amigos</b><span id="mfCount"></span><button id="mfAll" type="button">Ver todos</button></div>
+    <div id="mfList" class="mfl"></div>
   </div>
   <div class="menu-btns">
     <button class="big primary" data-go="camp"><span class="bi" data-ico="camp"></span><b>Campanha</b><span>3 missões com objetivos diferentes</span></button>
@@ -371,10 +387,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <div id="pFriends" class="panel">
   <div class="card">
     <h2>Amigos</h2>
+    <div class="frh" id="frHead">Seus amigos</div>
+    <div id="frList" class="flist"></div>
+    <h3 class="frh2">Adicionar amigo</h3>
     <p>Mande seu link de convite uma vez. Quem abrir e entrar com o Google vira seu amigo, e depois é só tocar em <b>Chamar</b> para jogar.</p>
     <div class="linkbox"><input id="frLink" readonly><button id="frCopy">Copiar</button></div>
     <a id="frWa" class="ghost" style="display:block;text-align:center;text-decoration:none;color:inherit" target="_blank" rel="noopener">Enviar convite pelo WhatsApp</a>
-    <div id="frList" class="flist"></div>
     <button class="ghost" data-closep="pFriends">Voltar</button>
   </div>
 </div>

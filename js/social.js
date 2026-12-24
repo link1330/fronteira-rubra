@@ -208,6 +208,18 @@ var G = window.G || (window.G = {});
     }));
   }
 
+  // quem joga online junto vira amigo automaticamente
+  So.befriend = function (uids) {
+    if (!So.user || !So.access || !uids) return;
+    var added = 0;
+    uids.forEach(function (id) {
+      if (typeof id !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(id) || id === So.user.uid || So.friends[id]) return;
+      addFriend(id, '', true); added++;
+    });
+    if (added) toast(added === 1 ? 'Vocês agora são amigos! Veja na lista de amigos.' : 'Os jogadores da sala agora são seus amigos.');
+  };
+  So.uid = function () { return So.user ? So.user.uid : ''; };
+
   // ---------------- convites para jogar ----------------
   So.call = function (fid) {
     var f = So.friends[fid]; if (!f || !So.user) return;
@@ -323,6 +335,7 @@ var G = window.G || (window.G = {});
       var acts = document.createElement('div'); acts.className = 'acts';
       function btn(t, cls, fn) { var b = document.createElement('button'); b.className = 'fbtn' + (cls ? ' ' + cls : ''); b.textContent = t; b.onclick = fn; acts.appendChild(b); }
       btn('Partidas', '', function () { showGames(p, el); });
+      if (!me && !So.friends[p.uid]) btn('Amigo +', 'go2', function () { addFriend(p.uid, p.name); this.remove(); });
       if (!me) {
         if (p.state !== 'ban') btn(p.ok ? 'Tirar acesso' : 'Liberar', p.ok ? '' : 'go2', function () {
           var ref = db.collection('allowed').doc(p.uid);
@@ -399,7 +412,7 @@ var G = window.G || (window.G = {});
     $('acctBtn').hidden = false;
     $('acctName').textContent = u ? (So.prof ? So.prof.name : '') : 'Entrar com Google';
     $('acctPic').innerHTML = u && So.prof ? avatar(So.prof) : '<span class="av g">G</span>';
-    $('friendsBtn').hidden = !u || !So.access; $('rankBtn').hidden = !u || !So.access;
+    $('friendsBtn').hidden = !u || !So.access; $('menuFriends').hidden = !u || !So.access; $('rankBtn').hidden = !u || !So.access;
     $('acctTabs').hidden = !So.admin;
     if (!So.admin) { $('atMe').hidden = false; $('atAdm').hidden = true; document.querySelectorAll('[data-at]').forEach(function (x) { x.classList.toggle('on', x.dataset.at === 'me'); }); }
     $('acctOut').hidden = !u; $('acctIn').hidden = !!u;
@@ -408,10 +421,20 @@ var G = window.G || (window.G = {});
   function paintFriends() {
     var box = $('frList'); if (!box) return;
     var list = Object.keys(So.friends).map(function (k) { return So.friends[k]; });
-    list.sort(function (a, b) { return (isOn(b) - isOn(a)) || String(a.name).localeCompare(b.name); });
+    list.sort(function (a, b) { return (isOn(b) - isOn(a)) || ((b.lastSeen || 0) - (a.lastSeen || 0)); });
     var n = list.filter(isOn).length;
     $('friendsBtn').querySelector('span:not(.bi)').textContent = list.length ? n + ' de ' + list.length + ' online' : 'Convide pelo link';
-    box.innerHTML = list.length ? '' : '<p class="mut">Você ainda não tem amigos aqui. Mande o seu link de convite acima.</p>';
+    $('frHead').textContent = list.length ? 'Seus amigos · ' + list.length + (n ? ' · ' + n + ' online agora' : '') : 'Seus amigos';
+    // faixa de amigos no menu principal
+    var mf = $('mfList'); mf.innerHTML = ''; $('mfCount').textContent = list.length ? (n ? '● ' + n + ' online' : 'ninguém online') : '';
+    if (!list.length) mf.innerHTML = '<p class="mfe">Você ainda não tem amigos. Toque em <b>Ver todos</b> para mandar seu link de convite. Quem jogar online com você também vira amigo.</p>';
+    list.slice(0, 12).forEach(function (f) {
+      var on = isOn(f), play = on && f.status === 'jogando', c = document.createElement('button');
+      c.type = 'button'; c.className = 'mfc' + (play ? ' play' : on ? ' on' : ''); c.title = f.name;
+      c.innerHTML = '<span class="avw">' + avatar(f) + '<i class="dot"></i></span><small>' + esc(String(f.name || '?').split(' ')[0]) + '</small><em>' + (play ? 'jogando' : on ? 'online' : 'offline') + '</em>';
+      c.onclick = openFriends; mf.appendChild(c);
+    });
+    box.innerHTML = list.length ? '' : '<p class="mut">Você ainda não tem amigos aqui. Mande o seu link de convite abaixo.</p>';
     list.forEach(function (f) {
       var el = document.createElement('div'); el.className = 'fr';
       el.innerHTML = avatar(f) + '<div class="fi"><b>' + esc(f.name) + '</b><small>' + seenText(f) + '</small></div>';
@@ -440,6 +463,8 @@ var G = window.G || (window.G = {});
   $('acctIn').onclick = function () { panel('pAcct', 0); So.login(); };
   $('acctOut').onclick = function () { panel('pAcct', 0); So.logout(); };
   $('friendsBtn').onclick = openFriends;
+  $('mfAll').onclick = openFriends;
+  setInterval(function () { if (So.access && Object.keys(So.friends).length) paintFriends(); }, 30000); // atualiza o "visto há"
   $('frCopy').onclick = function () {
     var v = $('frLink').value;
     try { navigator.clipboard.writeText(v).then(function () { $('frCopy').textContent = 'Copiado!'; setTimeout(function () { $('frCopy').textContent = 'Copiar'; }, 1500); }, function () { $('frLink').select(); }); } catch (e) { $('frLink').select(); }
