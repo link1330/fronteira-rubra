@@ -71,6 +71,10 @@
   // ================= online =================
   var oFac = 'aurora';
   document.querySelectorAll('[data-ofac]').forEach(function (b) { b.onclick = function () { oFac = b.dataset.ofac; pickIn('[data-ofac]', 'data-ofac', oFac); }; });
+  // usado pela lista de amigos: cria a sala e devolve o código para o convite
+  A.hostFor = function (cb, txt) { G.Net.stop(); resetOnline(); panel('pOnline', 1); A.onRoom = cb; $('onCreate').click(); if (txt) setTimeout(function () { onStatus(txt); }, 50); };
+  A.onlineStatus = function (t) { onStatus(t); };
+  A.panel = panel; A.toast = function (t) { toast(t); };
   function onStatus(t) { var s = $('onStatus'); s.hidden = !t; s.textContent = t || ''; }
   function resetOnline() { $('onStep1').hidden = false; $('onStep2').hidden = true; onStatus(''); }
   function whenPeer(cb) {
@@ -88,6 +92,7 @@
           $('onLink').value = link; $('onStep1').hidden = true; $('onStep2').hidden = false;
           $('onWa').href = 'https://wa.me/?text=' + encodeURIComponent('Bora jogar Fronteira Rubra? Abre este link: ' + link);
           onStatus('Aguardando seu amigo abrir o link… Deixe esta tela aberta.');
+          if (A.onRoom) { var f = A.onRoom; A.onRoom = null; f(G.Net.code); }
         },
         open: function (again) {
           if (A.mode === 'host' && A.S && A.netInit) { // o amigo voltou: manda tudo de novo e continua
