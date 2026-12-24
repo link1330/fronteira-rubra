@@ -60,8 +60,8 @@ G.buildModels = function (THREE) {
 
   // ---------- paletas ----------
   // humanos: militar de colônia (verde-oliva, aço, detalhes areia e faixas de perigo); alienígenas: quitina escura, carne viva, osso e bioluminescência
-  var AU = { armor: '#a3a888', armor2: '#7d8468', mid: '#6d7273', dark: '#3d4347', black: '#17191c', glow: '#4fd6ff', warm: '#ffb347', red: '#ff3b30', white: '#fff3dc', tan: '#b8a074', haz: '#e0a530' };
-  var NY = { shell: '#55305a', shell2: '#7d4874', dark: '#2a172a', flesh: '#a8485a', bone: '#ddcfab', glow: '#9dff6a', glow2: '#d8ff4a', mem: '#86507e', warm: '#ffb347' };
+  var AU = { armor: '#dfe4ea', armor2: '#9fabb9', mid: '#5d6876', dark: '#2a313b', black: '#11141a', glow: '#4fd6ff', warm: '#ffb347', red: '#ff3b5c', white: '#f4fbff', tan: '#c7cfd9', haz: '#ff8f2e' };
+  var NY = { shell: '#1b1a2c', shell2: '#35305c', dark: '#0f0e1a', flesh: '#b8336e', bone: '#e9dfc4', glow: '#3dffc8', glow2: '#ff4fd8', mem: '#6b55c8', warm: '#ffb347', skin: '#8496bf' };
   var H = Math.PI / 2;
 
   var M = {};
@@ -223,32 +223,75 @@ G.buildModels = function (THREE) {
   })();
 
   // ======================= ENXAME NYX =======================
-  // Rastejador
+  // ---- humanoides Nyx: pernas de articulação invertida, carapaça de obsidiana, pele cinza-azulada e bioluz ----
+  function nyxLeg(sc, armor) {
+    var l = new Part(), k = sc;
+    l.cap(0.042 * k, 0.11 * k, NY.skin, [0.025 * k, -0.08 * k, 0], [0, 0, -0.4]);         // coxa para a frente
+    l.box(0.05 * k, 0.1 * k, 0.07 * k, armor, [0.05 * k, -0.07 * k, 0], [0, 0, -0.4]);   // placa da coxa
+    l.cap(0.032 * k, 0.11 * k, NY.shell, [0.01 * k, -0.21 * k, 0], [0, 0, 0.5]);          // canela para trás
+    l.cap(0.022 * k, 0.06 * k, NY.skin, [0.0, -0.3 * k, 0], [0, 0, -0.25]);
+    l.cone(0.024 * k, 0.1 * k, NY.bone, [0.06 * k, -0.345 * k, 0], [0, 0, -H], 5);       // garra do pé
+    l.sph(0.012 * k, NY.glow, [0.045 * k, -0.2 * k, 0.03 * k], null, true, 6);
+    return done(l);
+  }
+  // Caçador (soldado humanoide)
   (function () {
     var b = new Part();
-    b.sph(0.15, NY.shell, [0.02, 0.3, 0], [1.4, 0.75, 1.05]);
-    b.sph(0.14, NY.shell2, [-0.2, 0.33, 0], [1.25, 0.85, 1]);
-    b.sph(0.085, NY.dark, [0.21, 0.28, 0], [1.2, 0.9, 1]);
-    b.cone(0.025, 0.12, NY.bone, [0.29, 0.25, 0.04], [0, 0, -H - 0.3], 5); b.cone(0.025, 0.12, NY.bone, [0.29, 0.25, -0.04], [0, 0, -H - 0.3], 5);
-    for (var i = 0; i < 3; i++) b.cone(0.03, 0.13, NY.bone, [-0.06 - i * 0.11, 0.44 - i * 0.01, 0], [0, 0, 0.5], 5);
-    b.sph(0.025, NY.glow, [0.27, 0.31, 0.045], null, true, 6); b.sph(0.025, NY.glow, [0.27, 0.31, -0.045], null, true, 6);
-    b.sph(0.03, NY.glow, [-0.33, 0.34, 0], null, true, 6);
-    var l = new Part();
-    [-0.12, 0.02, 0.15].forEach(function (x) { [-1, 1].forEach(function (s) { l.cap(0.018, 0.26, NY.dark, [x, -0.08, s * 0.17], [s * 0.75 + H, 0, 0]); l.cap(0.015, 0.17, NY.shell, [x, -0.17, s * 0.29]); l.sph(0.025, NY.shell2, [x, -0.03, s * 0.27]); }); });
-    M.nyx_rast = { main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.27, 0], skitter: true } } };
+    b.cap(0.065, 0.06, NY.shell, [0, 0.38, 0], [H, 0, 0]);                                // quadril
+    b.cap(0.072, 0.15, NY.skin, [0.015, 0.53, 0], [0, 0, -0.18], [1, 1, 0.82]);           // tronco esguio, inclinado
+    b.box(0.08, 0.2, 0.15, NY.shell2, [0.06, 0.55, 0], [0, 0, -0.18]);                    // couraça do peito
+    b.box(0.012, 0.15, 0.022, NY.glow, [0.103, 0.55, 0], [0, 0, -0.18], true);            // veia brilhante
+    b.box(0.07, 0.17, 0.12, NY.shell, [-0.06, 0.56, 0], [0, 0, -0.18]);                   // dorso
+    for (var i = 0; i < 3; i++) b.cone(0.02, 0.09, NY.bone, [-0.11 + i * 0.015, 0.5 + i * 0.07, 0], [0, 0, 1.2], 5); // espinhos das costas
+    [-1, 1].forEach(function (z) {
+      b.sph(0.06, NY.shell2, [0.03, 0.66, z * 0.11], [1.25, 0.8, 1]);                     // ombreira
+      b.cone(0.022, 0.15, NY.bone, [0.0, 0.74, z * 0.15], [z * 0.55, 0, 0.55], 6);        // espinho do ombro
+      b.sph(0.012, NY.glow2, [0.08, 0.66, z * 0.12], null, true, 6);
+    });
+    b.cap(0.028, 0.05, NY.skin, [0.08, 0.71, 0], [0, 0, -0.5]);                          // pescoço
+    b.cap(0.055, 0.13, NY.skin, [0.07, 0.8, 0], [0, 0, 0.95], [1, 1, 0.85]);              // crânio alongado para trás
+    b.sph(0.05, NY.shell, [0.0, 0.86, 0], [1.6, 0.7, 0.9]);                              // crista
+    b.cone(0.02, 0.12, NY.shell2, [-0.07, 0.9, 0], [0, 0, 1.0], 5);
+    [-1, 1].forEach(function (z) {
+      b.sph(0.019, NY.glow, [0.125, 0.8, z * 0.028], [1.4, 0.65, 1], true, 6);            // olhos
+      b.cone(0.01, 0.06, NY.bone, [0.13, 0.745, z * 0.022], [0, 0, -H - 0.5], 5);         // mandíbulas
+    });
+    // braço direito: canhão de espinhos de plasma; esquerdo: garra
+    b.cap(0.026, 0.1, NY.skin, [0.07, 0.58, 0.15], [0.15, 0, -1.0]);
+    b.cap(0.046, 0.15, NY.shell2, [0.2, 0.52, 0.15], [0, 0, -H]);
+    b.torus(0.046, 0.01, NY.glow, [0.25, 0.52, 0.15], [0, H, 0], true);
+    b.sph(0.03, NY.glow2, [0.31, 0.52, 0.15], null, true, 8);
+    b.cap(0.022, 0.11, NY.skin, [0.08, 0.55, -0.14], [-0.15, 0, -0.85]);
+    for (var c = -1; c <= 1; c++) b.cone(0.01, 0.08, NY.bone, [0.18, 0.5 + c * 0.012, -0.15 + c * 0.015], [0, 0, -H], 5);
+    b.cone(0.03, 0.2, NY.shell, [-0.14, 0.37, 0], [0, 0, H + 0.7], 6);                  // cauda
+    b.box(0.13, 0.012, 0.016, NY.glow, [-0.01, 0.885, 0], [0, 0, 0.35], true);            // crista que brilha (vista de cima)
+    b.box(0.012, 0.012, 0.16, NY.glow2, [-0.05, 0.69, 0], null, true);                   // espinha luminosa
+    M.nyx_rast = { scale: 1.2, main: done(b), parts: { legL: { geo: nyxLeg(1, NY.shell2), pivot: [0, 0.37, 0.07] }, legR: { geo: nyxLeg(1, NY.shell2), pivot: [0, 0.37, -0.07] } } };
   })();
 
-  // Behemoth
+  // Behemoth (gigante humanoide couraçado)
   (function () {
     var b = new Part();
-    b.sph(0.3, NY.shell, [0, 0.45, 0], [1.35, 0.85, 1.05], false, 16);
-    for (var i = 0; i < 3; i++) b.sph(0.17, NY.shell2, [-0.12 - i * 0.14, 0.68 - i * 0.05, 0], [1, 0.6, 1.2]);
-    b.sph(0.15, NY.dark, [0.38, 0.38, 0], [1.1, 0.95, 1.05]);
-    b.cone(0.045, 0.32, NY.bone, [0.55, 0.36, 0.12], [0.2, 0, -H - 0.25], 6); b.cone(0.045, 0.32, NY.bone, [0.55, 0.36, -0.12], [-0.2, 0, -H - 0.25], 6);
-    [[0.22, 0.24], [0.22, -0.24], [-0.24, 0.26], [-0.24, -0.26]].forEach(function (p) { b.cyl(0.075, 0.095, 0.36, NY.dark, [p[0], 0.18, p[1]], [p[1] > 0 ? 0.2 : -0.2, 0, 0], 8); });
-    b.sph(0.03, NY.glow, [0.5, 0.42, 0.07], null, true, 6); b.sph(0.03, NY.glow, [0.5, 0.42, -0.07], null, true, 6);
-    for (var k = 0; k < 3; k++) b.sph(0.035, NY.glow2, [-0.05 - k * 0.15, 0.31, 0.3], null, true, 6);
-    M.nyx_behe = { main: done(b), parts: {}, bob: 1 };
+    b.cap(0.13, 0.08, NY.shell, [0, 0.56, 0], [H, 0, 0]);                                // quadril
+    b.sph(0.25, NY.skin, [0.06, 0.8, 0], [1, 0.95, 1.15], false, 18);                   // tronco maciço
+    b.sph(0.19, NY.shell, [-0.08, 0.92, 0], [1.0, 0.7, 1.0], false, 18);                // carapaça das costas
+    for (var pl = 0; pl < 3; pl++) { b.box(0.16, 0.03, 0.34 - pl * 0.06, NY.shell2, [-0.02 - pl * 0.1, 1.04 - pl * 0.05, 0], [0, 0, 0.3]); b.box(0.012, 0.012, 0.3 - pl * 0.06, NY.glow, [-0.02 - pl * 0.1, 1.06 - pl * 0.05, 0], [0, 0, 0.3], true); }
+    b.box(0.1, 0.26, 0.28, NY.shell2, [0.24, 0.78, 0], [0, 0, -0.25]);                   // placa do peito
+    b.box(0.015, 0.22, 0.03, NY.glow, [0.295, 0.78, 0], [0, 0, -0.25], true);
+    for (var i = 0; i < 4; i++) { b.cone(0.045, 0.22, NY.bone, [-0.16 - i * 0.02, 1.02 - i * 0.07, 0.08], [0.3, 0, 0.9], 6); b.cone(0.045, 0.22, NY.bone, [-0.16 - i * 0.02, 1.02 - i * 0.07, -0.08], [-0.3, 0, 0.9], 6); }
+    [-1, 1].forEach(function (z) {
+      b.sph(0.13, NY.shell2, [0.12, 0.98, z * 0.27], [1.2, 0.85, 1]);                    // ombros
+      b.cone(0.04, 0.2, NY.bone, [0.08, 1.1, z * 0.32], [z * 0.6, 0, 0.3], 6);
+      b.cap(0.07, 0.16, NY.skin, [0.2, 0.8, z * 0.34], [0, 0, -0.5]);                    // braço
+      b.cap(0.085, 0.16, NY.shell2, [0.33, 0.58, z * 0.34], [0, 0, -0.25]);              // antebraço blindado
+      for (var c = -1; c <= 1; c++) b.cone(0.022, 0.16, NY.bone, [0.42, 0.44, z * 0.34 + c * 0.04], [0, 0, -2.7], 5); // garras
+      b.sph(0.025, NY.glow2, [0.38, 0.62, z * 0.4], null, true, 6);
+      b.box(0.012, 0.2, 0.012, NY.glow, [0.1, 0.8, z * 0.27], [0, 0, -0.2], true);       // veias
+    });
+    b.sph(0.085, NY.skin, [0.32, 0.95, 0], [1.2, 0.9, 1]);                              // cabeça baixa
+    b.sph(0.07, NY.shell, [0.28, 1.0, 0], [1.4, 0.6, 1.2]);
+    [-1, 1].forEach(function (z) { b.sph(0.016, NY.glow, [0.41, 0.97, z * 0.035], null, true, 6); b.sph(0.012, NY.glow, [0.4, 1.0, z * 0.055], null, true, 6); b.cone(0.016, 0.09, NY.bone, [0.4, 0.9, z * 0.05], [0, 0, -H - 0.6], 5); });
+    M.nyx_behe = { main: done(b), parts: { legL: { geo: nyxLeg(1.55, NY.shell), pivot: [0, 0.58, 0.15] }, legR: { geo: nyxLeg(1.55, NY.shell), pivot: [0, 0.58, -0.15] } }, scale: 1.1 };
   })();
 
   // Esporo Alado
@@ -263,16 +306,22 @@ G.buildModels = function (THREE) {
     M.nyx_esp = { main: done(b), parts: { wingL: { geo: wing(1), pivot: [0, 0.04, 0.06], flap: 1 }, wingR: { geo: wing(-1), pivot: [0, 0.04, -0.06], flap: -1 } }, air: true };
   })();
 
-  // Cuspidor
+  // Cuspidor (humanoide com bolsa de ácido nas costas e tubo de disparo)
   (function () {
     var b = new Part();
-    b.sph(0.2, NY.shell, [0.06, 0.27, 0], [1.4, 0.7, 1]);
-    b.sph(0.1, NY.dark, [0.33, 0.24, 0], [1.2, 0.9, 1]);
-    b.cyl(0.045, 0.07, 0.24, NY.dark, [0.45, 0.32, 0], [0, 0, -H + 0.4], 8);
-    [[0.18, 0.2], [0.18, -0.2], [-0.12, 0.22], [-0.12, -0.22]].forEach(function (p) { b.cyl(0.04, 0.05, 0.26, NY.dark, [p[0], 0.12, p[1]], [p[1] > 0 ? 0.35 : -0.35, 0, 0], 6); });
-    b.sph(0.025, NY.glow, [0.4, 0.27, 0.05], null, true, 6); b.sph(0.025, NY.glow, [0.4, 0.27, -0.05], null, true, 6);
-    var s = new Part(); s.sph(0.19, NY.glow2, [0, 0, 0], [1.15, 1, 1], true, 14); s.sph(0.2, NY.dark, [0, -0.05, 0], [1.2, 0.5, 1.05]);
-    M.nyx_cusp = { main: done(b), parts: { sac: { geo: done(s), pivot: [-0.17, 0.42, 0], pulse: 1 } } };
+    b.cap(0.075, 0.06, NY.shell, [0, 0.42, 0], [H, 0, 0]);
+    b.cap(0.085, 0.16, NY.skin, [0.02, 0.58, 0], [0, 0, -0.1], [1, 1, 0.9]);
+    b.box(0.08, 0.2, 0.17, NY.shell2, [0.07, 0.6, 0], [0, 0, -0.1]);
+    b.box(0.012, 0.16, 0.022, NY.glow2, [0.113, 0.6, 0], [0, 0, -0.1], true);
+    [-1, 1].forEach(function (z) { b.sph(0.065, NY.shell, [0.03, 0.72, z * 0.13], [1.2, 0.8, 1]); b.sph(0.014, NY.glow, [0.135, 0.85, z * 0.03], [1.3, 0.7, 1], true, 6); });
+    b.cap(0.05, 0.11, NY.skin, [0.07, 0.86, 0], [0, 0, 1.1], [1, 1, 0.9]);              // cabeça
+    b.sph(0.045, NY.shell2, [0.01, 0.9, 0], [1.5, 0.7, 1]);
+    b.cap(0.05, 0.36, NY.shell, [0.14, 0.78, 0.13], [0, 0, -1.0]);                     // tubo de cuspe no ombro
+    b.torus(0.05, 0.012, NY.glow2, [0.3, 0.88, 0.13], [0, H, 0.6], true);
+    b.cap(0.026, 0.12, NY.skin, [0.1, 0.63, -0.15], [-0.2, 0, -0.9]);
+    b.cap(0.02, 0.3, NY.flesh, [-0.08, 0.78, 0.1], [0, 0, -0.6]);                       // mangueira da bolsa
+    var s = new Part(); s.sph(0.16, NY.mem, [0, 0, 0], [1, 1.15, 1], false, 14); s.sph(0.1, NY.glow2, [0, 0.05, 0], [1, 1.1, 1], true, 12); s.sph(0.17, NY.shell, [0, -0.08, 0], [1.1, 0.55, 1.1]); for (var i = 0; i < 4; i++) s.torus(0.165, 0.014, NY.shell, [0, -0.06 + i * 0.07, 0], [H, 0, 0]); s.box(0.012, 0.3, 0.012, NY.glow, [0, 0.0, 0.16], null, true); s.box(0.012, 0.3, 0.012, NY.glow, [0, 0.0, -0.16], null, true);
+    M.nyx_cusp = { scale: 1.12, main: done(b), parts: { sac: { geo: done(s), pivot: [-0.16, 0.8, 0], pulse: 1 }, legL: { geo: nyxLeg(1.15, NY.shell2), pivot: [0, 0.42, 0.08] }, legR: { geo: nyxLeg(1.15, NY.shell2), pivot: [0, 0.42, -0.08] } } };
   })();
 
   function nyxLarva(b, tip) {
@@ -320,7 +369,8 @@ G.buildModels = function (THREE) {
   // ======================= MÓDULOS E UNIDADES NOVAS =======================
   // plataforma de concreto onde os módulos humanos se encaixam
   function auPad(b, r) {
-    b.box(r * 2.1, 0.06, r * 2.1, '#8a8378', [0, 0.03, 0]);
+    b.box(r * 2.1, 0.06, r * 2.1, '#454d59', [0, 0.03, 0]);
+    b.box(r * 1.7, 0.012, r * 1.7, '#2c323b', [0, 0.066, 0]);
     b.box(r * 2.16, 0.03, 0.06, AU.warm, [0, 0.065, r * 1.05], null, true);
     b.box(r * 2.16, 0.03, 0.06, AU.warm, [0, 0.065, -r * 1.05], null, true);
     for (var i = -1; i <= 1; i += 2) for (var j = -1; j <= 1; j += 2) b.box(0.08, 0.05, 0.08, AU.dark, [i * r * 0.95, 0.07, j * r * 0.95]);
@@ -475,7 +525,8 @@ G.buildModels = function (THREE) {
     var b = new Part();
     b.sph(0.27, NY.shell, [-0.03, 0.28, 0], [1.25, 0.7, 1], false, 14);
     b.sph(0.2, NY.shell2, [-0.06, 0.36, 0], [1.1, 0.5, 0.75], false, 12);
-    b.box(0.5, 0.015, 0.02, NY.dark, [-0.06, 0.48, 0]);
+    b.box(0.5, 0.015, 0.02, NY.glow, [-0.06, 0.475, 0], null, true);
+    b.box(0.36, 0.012, 0.015, NY.glow2, [-0.08, 0.44, 0.12], [0.5, 0, 0], true); b.box(0.36, 0.012, 0.015, NY.glow2, [-0.08, 0.44, -0.12], [-0.5, 0, 0], true);
     b.sph(0.12, NY.dark, [0.3, 0.24, 0], [1, 0.8, 1], false, 10);
     b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, 0.07], [0, 0.4, -H], 6); b.cone(0.03, 0.18, NY.bone, [0.42, 0.24, -0.07], [0, -0.4, -H], 6);
     b.sph(0.035, NY.glow, [0.37, 0.3, 0.06], null, true, 6); b.sph(0.035, NY.glow, [0.37, 0.3, -0.06], null, true, 6);

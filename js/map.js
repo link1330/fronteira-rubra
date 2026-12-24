@@ -29,10 +29,16 @@ G.makeMap = function (seed, biome, np) {
   if (!G.BIOMES[biome]) biome = G.BIOME_KEYS[(seed >>> 0) % G.BIOME_KEYS.length];
   var four = (np || 2) > 2;
   var N = four ? 72 : G.MAP, r = G.rng(seed), solid = new Uint8Array(N * N);
-  // 4 jogadores: um em cada canto (0 e 1 em cantos opostos, como no 2 contra 2)
-  var bases = four ? [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }, { x: N - 8, y: 7 }, { x: 7, y: N - 8 }] : [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }];
-  if (four && np === 3) bases = bases.slice(0, 3);
-  var allB = four ? [{ x: 7, y: 7 }, { x: N - 8, y: N - 8 }, { x: N - 8, y: 7 }, { x: 7, y: N - 8 }] : bases;
+  // Local das bases sorteado a cada partida (cantos, laterais, meio da borda), sempre espelhado para ser justo:
+  // cada base recebe o mesmo terreno e as mesmas fendas por perto. Quem fica em qual lugar também é sorteado.
+  // 4 jogadores: 0 e 1 sempre em lados opostos (como no 2 contra 2).
+  var cand = four ? [[7, 7], [7, 7], [7, 17], [17, 7], [11, 11]] : [[7, 7], [7, 7], [7, 19], [19, 7], [7, 31], [31, 7], [10, 25], [25, 10]];
+  var a0 = cand[Math.floor(r() * cand.length)];
+  var allB = G.mirrors({ N: N, sym: four ? 4 : 2 }, a0[0], a0[1]).map(function (q) { return { x: q[0], y: q[1] }; });
+  if (r() < 0.5) allB = four ? [allB[1], allB[0], allB[3], allB[2]] : [allB[1], allB[0]];
+  if (four && r() < 0.5) allB = [allB[2], allB[3], allB[0], allB[1]];
+  var bases = allB.slice(0, four && np === 3 ? 3 : allB.length);
+  var A0 = allB[0], sx0 = A0.x < N / 2 ? 1 : -1, sy0 = A0.y < N / 2 ? 1 : -1; // direção do centro, a partir da base 0
   function farFromBases(x, y, d) {
     for (var i = 0; i < allB.length; i++) { var b = allB[i]; if (Math.hypot(x - b.x, y - b.y) < d) return false; }
     return true;
@@ -58,6 +64,15 @@ G.makeMap = function (seed, biome, np) {
   for (var i = 0; i < N; i++) for (var w = -1; w <= 1; w++) {
     var xx = i + w; if (xx >= 0 && xx < N) { solid[i * N + xx] = 0; if (four) solid[i * N + (N - 1 - xx)] = 0; }
   }
+  // cada base tem um caminho limpo de rocha até o centro do mapa
+  var cc = (N - 1) / 2;
+  allB.forEach(function (bb) {
+    var len = Math.hypot(cc - bb.x, cc - bb.y);
+    for (var t = 0; t <= len; t += 0.5) {
+      var lx = Math.round(bb.x + (cc - bb.x) * t / len), ly = Math.round(bb.y + (cc - bb.y) * t / len);
+      for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) { var kk = (ly + oy) * N + lx + ox; if (solid[kk] === 1) solid[kk] = 0; }
+    }
+  });
   // rio sinuoso cruzando o meio do mapa (2 = água: bloqueia tropas terrestres, não bloqueia voadores)
   if (biome === 'verde' && four) {
     // dois rios em cruz: cada base fica num quadrante, com vaus para atravessar
@@ -83,7 +98,12 @@ G.makeMap = function (seed, biome, np) {
   var map = { seed: seed, biome: biome, N: N, solid: solid, bases: bases, vents: [], r: r, ventSeq: 0, sym: mm.sym, wallAt: new Int32Array(N * N) };
   // fendas iniciais (5 pares espelhados), algumas perto de cada base
   var spots = four ? [[12, 6], [6, 13], [17, 15], [24, 8], [8, 24]] : [[12, 6], [6, 13], [18, 16], [26, 9], [9, 27]];
-  for (var s = 0; s < spots.length; s++) G.addVentPair(map, spots[s][0] + Math.floor(r() * 3 - 1), spots[s][1] + Math.floor(r() * 3 - 1));
+  // as posições são relativas à base 0, viradas para o centro do mapa
+  for (var s = 0; s < spots.length; s++) {
+    var vx = A0.x + (spots[s][0] - 7) * sx0, vy = A0.y + (spots[s][1] - 7) * sy0;
+    vx = Math.max(2, Math.min(N - 3, vx)); vy = Math.max(2, Math.min(N - 3, vy));
+    G.addVentPair(map, vx + Math.floor(r() * 3 - 1), vy + Math.floor(r() * 3 - 1));
+  }
   return map;
 };
 

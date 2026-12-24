@@ -81,7 +81,7 @@ G.issue = function (S, p, c) {
       if (!pr.length) { G.msg(S, p, G.needText(S, p, c.t)); return; }
       if (pl.credits < T.cost) return;
       var qn = 0; for (var qi = 0; qi < S.ents.length; qi++) { var qe = S.ents[qi]; if (qe.o === p && qe.hp > 0 && qe.q) qn += qe.q.length; }
-      if (G.popOf(S, p) + qn >= pl.popCap) { G.msg(S, p, pl.popCap >= G.POP ? 'Limite máximo de unidades atingido.' : 'Construa mais ' + G.TYPES[G.typeOf(pl.f, 'power')].name + ' para sustentar mais unidades.'); return; }
+      if (G.popOf(S, p) + qn >= pl.popCap) { G.msg(S, p, pl.popCap >= G.POP ? 'Limite máximo de unidades atingido.' : 'Limite de unidades: construa mais ' + G.TYPES[G.typeOf(pl.f, 'power')].name + ' ou melhore o ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + '.'); return; }
       pr.sort(function (a, b) { return a.q.length - b.q.length; });
       if (pr[0].q.length >= 6) return;
       pl.credits -= T.cost; pr[0].q.push(c.t);
@@ -280,14 +280,15 @@ G.findSpot = function (S, p, t) {
 // limite de energia e de unidades conforme as usinas
 G.econ = function (S) {
   for (var p = 0; p < S.players.length; p++) {
-    var pl = S.players[p], n = 0, qc = {}, qp = {};
+    var pl = S.players[p], n = 0, up = 0, qc = {}, qp = {};
     for (var i = 0; i < S.ents.length; i++) {
       var e = S.ents[i]; if (e.o !== p || e.hp <= 0) continue;
       var T = G.TYPES[e.t];
       if (T.role === 'power' && e.bp >= 1) n++;
+      if (T.up && (e.lv || 1) >= 2) up++;
       if (e.q) for (var j = 0; j < e.q.length; j++) { qc[e.q[j]] = (qc[e.q[j]] || 0) + 1; if (j === 0) qp[e.q[0]] = Math.max(qp[e.q[0]] || 0, e.prog / G.TYPES[e.q[0]].build); }
     }
-    pl.cap = G.CAP_BASE + n * G.POWER_CAP; pl.popCap = Math.min(G.POP, G.POP_BASE + n * G.POWER_POP); pl.qc = qc; pl.qp = qp;
+    pl.cap = G.CAP_BASE + n * G.POWER_CAP; pl.popCap = Math.min(G.POP, G.POP_BASE + n * G.POWER_POP + up * G.UP_POP); pl.qc = qc; pl.qp = qp;
     if (pl.credits > pl.cap) pl.credits = pl.cap;
   }
 };
@@ -492,11 +493,11 @@ G.step = function (S) {
     }
     if (hq.upg) {
       hq.upg += dt / HT.up.build;
-      if (hq.upg >= 1) { hq.upg = 0; hq.lv = 2; G.msg(S, pp, HT.name + ' melhorado! Novas unidades liberadas.'); G.addFx(S, { k: 'spawn', x: hq.x, y: hq.y, f: P.f, life: 0.8 }); }
+      if (hq.upg >= 1) { hq.upg = 0; hq.lv = 2; G.msg(S, pp, HT.name + ' melhorado! Mais soldados e novas unidades liberadas.'); G.addFx(S, { k: 'spawn', x: hq.x, y: hq.y, f: P.f, life: 0.8 }); }
       continue;
     }
     if (!hq.q || !hq.q.length) continue;
-    hq.prog += dt;
+    hq.prog += dt * (HT.up && hq.lv >= 2 ? G.UP_SPEED : 1);
     var tt = G.TYPES[hq.q[0]];
     if (hq.prog >= tt.build) {
       hq.prog = 0;

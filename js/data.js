@@ -5,7 +5,7 @@ G.TILE = 32;
 G.MAP = 64;            // mapa 64x64 tiles
 G.TICK = 0.05;         // simulação a 20 ticks/s
 G.DAY = 240;           // ciclo dia/noite em segundos
-G.POP = 40;            // limite máximo de unidades por jogador
+G.POP = 50;            // limite máximo de unidades por jogador
 G.POP_BASE = 10;       // unidades sustentadas só pelo QG
 G.CAP_BASE = 1000;     // energia que o QG armazena
 
@@ -59,9 +59,9 @@ G.TYPES = {
                hp: 1600, range: 190, dmg: 12, rof: 1.0, vision: 280, hitAir: true, hitGround: true, size: 56 },
   aur_power: { f: 'aurora', role: 'power', name: 'Usina de Energia', building: true, module: true, cost: 150, build: 12, desc: 'Armazena +750 de energia e sustenta +8 unidades.',
                hp: 600, range: 0, dmg: 0, rof: 1, vision: 170, size: 34 },
-  aur_barr:  { f: 'aurora', role: 'barr',  name: 'Quartel', building: true, module: true, cost: 200, build: 15, desc: 'Treina Fuzileiros. Melhorado: Medidrones e Drones Falcão.',
+  aur_barr:  { f: 'aurora', role: 'barr',  name: 'Quartel', building: true, module: true, cost: 200, build: 15, desc: 'Treina Fuzileiros. Melhorado: +6 soldados no limite, treina 30% mais rápido e libera Medidrones e Drones Falcão.',
                up: { cost: 250, build: 20 }, hp: 750, range: 0, dmg: 0, rof: 1, vision: 180, size: 40 },
-  aur_fact:  { f: 'aurora', role: 'fact',  name: 'Fábrica de Robôs', building: true, module: true, cost: 300, build: 20, desc: 'Monta Robôs, Minas e Égides. Melhorada: Blindado Ônix e Obuseiro.',
+  aur_fact:  { f: 'aurora', role: 'fact',  name: 'Fábrica de Robôs', building: true, module: true, cost: 300, build: 20, desc: 'Monta Robôs, Minas e Égides. Melhorada: +6 unidades no limite, 30% mais rápida e libera Blindado Ônix e Obuseiro.',
                up: { cost: 350, build: 25 }, hp: 900, range: 0, dmg: 0, rof: 1, vision: 180, size: 44 },
   aur_wall:  { f: 'aurora', role: 'wall', name: 'Muralha', building: true, wall: true, cost: 20, build: 3,
                desc: 'Bloqueia a passagem dos inimigos. Suas tropas e as dos aliados atravessam. Toque no início e no fim para erguer uma linha.',
@@ -77,13 +77,13 @@ G.TYPES = {
   nyx_wall:  { f: 'nyx', role: 'wall', name: 'Muralha de Quitina', building: true, wall: true, cost: 20, build: 3,
                desc: 'Crista de carapaça que bloqueia os inimigos e se regenera. Suas criaturas atravessam. Toque no início e no fim da linha.',
                hp: 380, range: 0, dmg: 0, rof: 1, vision: 70, size: 30 },
-  nyx_rast:  { f: 'nyx', role: 'inf',   name: 'Rastejador',     desc: 'Enxameador rápido. Dispara espinhos contra ar e terra.',
+  nyx_rast:  { f: 'nyx', role: 'inf',   name: 'Caçador',        desc: 'Guerreiro humanoide ágil. Dispara espinhos de plasma contra ar e terra.',
                cost: 55,  build: 3, hp: 54,  speed: 66, range: 125, dmg: 9,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
-  nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Fera couraçada de curto alcance e dano brutal.',
+  nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Gigante humanoide couraçado. Curto alcance e dano brutal com as garras.',
                cost: 190, build: 7, hp: 310, speed: 37, range: 110, dmg: 38, rof: 1.3, vision: 200, air: false, hitAir: false, hitGround: true, size: 22 },
   nyx_esp:   { f: 'nyx', role: 'scout', name: 'Esporo Alado',   desc: 'Batedor voador com ferrão leve. Marca alvos para a artilharia.',
                cost: 90,  build: 4, hp: 60,  speed: 122, range: 90, dmg: 4, rof: 0.8, vision: 300, air: true, hitAir: false, hitGround: true, size: 14 },
-  nyx_cusp:  { f: 'nyx', role: 'arty',  name: 'Cuspidor',       desc: 'Lança bolsas de ácido a longa distância. Dano em área.',
+  nyx_cusp:  { f: 'nyx', role: 'arty',  name: 'Cuspidor',       desc: 'Humanoide que lança bolsas de ácido a longa distância. Dano em área.',
                cost: 190, build: 8, hp: 100, speed: 38, range: 280, spot: 420, minRange: 80, dmg: 40, splash: 62, rof: 3.0, shell: true,
                vision: 190, air: false, hitAir: false, hitGround: true, size: 18 },
   nyx_cara:  { f: 'nyx', role: 'mech',  name: 'Carapaça',       desc: 'Besouro de casco duro que cospe ácido de perto.',
@@ -100,9 +100,9 @@ G.TYPES = {
                hp: 1600, range: 180, dmg: 13, rof: 1.0, vision: 280, hitAir: true, hitGround: true, size: 56 },
   nyx_power: { f: 'nyx', role: 'power', name: 'Glândula de Éter', building: true, module: true, cost: 150, build: 12, desc: 'Armazena +750 de biomassa e sustenta +8 criaturas.',
                hp: 580, range: 0, dmg: 0, rof: 1, vision: 170, size: 34 },
-  nyx_barr:  { f: 'nyx', role: 'barr',  name: 'Câmara de Eclosão', building: true, module: true, cost: 200, build: 15, desc: 'Choca Rastejadores. Evoluída: Simbiontes e Esporos Alados.',
+  nyx_barr:  { f: 'nyx', role: 'barr',  name: 'Câmara de Eclosão', building: true, module: true, cost: 200, build: 15, desc: 'Choca Caçadores. Evoluída: +6 criaturas no limite, choca 30% mais rápido e libera Simbiontes e Esporos Alados.',
                up: { cost: 250, build: 20 }, hp: 720, range: 0, dmg: 0, rof: 1, vision: 180, size: 40 },
-  nyx_fact:  { f: 'nyx', role: 'fact',  name: 'Casulo de Mutação', building: true, module: true, cost: 300, build: 20, desc: 'Gera Carapaças, Bolsas Ácidas e Espinheiros. Evoluído: Behemoth e Cuspidor.',
+  nyx_fact:  { f: 'nyx', role: 'fact',  name: 'Casulo de Mutação', building: true, module: true, cost: 300, build: 20, desc: 'Gera Carapaças, Bolsas Ácidas e Espinheiros. Evoluído: +6 criaturas no limite, 30% mais rápido e libera Behemoth e Cuspidor.',
                up: { cost: 350, build: 25 }, hp: 880, range: 0, dmg: 0, rof: 1, vision: 180, size: 44 },
   nyx_mineB: { f: 'nyx', role: 'mineB', name: 'Bolsa enterrada', building: true, hidden: true, mine: { trigger: 30, dmg: 140, splash: 80 },
                hp: 60, range: 0, dmg: 0, rof: 1, vision: 90, size: 10 },
@@ -117,6 +117,8 @@ G.TYPE_KEYS = Object.keys(G.TYPES);
 // quem produz cada papel e com qual nível de módulo
 G.PRODUCER = { ext: ['hq', 1], inf: ['barr', 1], scout: ['barr', 2], medic: ['barr', 2], mine: ['fact', 1], mech: ['fact', 1], tower: ['fact', 1], heavy: ['fact', 2], arty: ['fact', 2] };
 G.POWER_CAP = 750; G.POWER_POP = 8;
+G.UP_POP = 6;          // cada Quartel/Fábrica melhorado sustenta mais unidades
+G.UP_SPEED = 1.3;      // e produz mais rápido
 G.MOD_RANGE = 300;     // distância máxima de um módulo novo até a base
 G.MOD_NAMES = { hq: 'QG', barr: 'Quartel', fact: 'Fábrica' };
 

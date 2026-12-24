@@ -562,7 +562,14 @@
   function icon(c, t, f) {
     G.R.icon(c, t, f);
   }
+  // módulos prontos que ainda podem ser melhorados (ou estão melhorando)
+  function upgradables() {
+    var S = A.S; if (!S) return [];
+    return S.ents.filter(function (e) { var T = G.TYPES[e.t]; return e.o === A.me && e.hp > 0 && T.up && T.role !== 'hq' && e.bp >= 1 && (e.lv || 1) < 2; });
+  }
+  var upSig = '';
   function buildBar() {
+    upSig = upgradables().map(function (e) { return e.id; }).join(',');
     var bar = $('buildBar'); bar.innerHTML = '';
     var f = A.S.players[A.me].f;
     document.querySelectorAll('.tabs [data-tab]').forEach(function (tb) { tb.classList.toggle('on', tb.dataset.tab === A.ui.tab); });
@@ -578,6 +585,20 @@
           if (P.credits < T.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', f); return; }
           A.ui.pending = A.ui.pending === 'place:' + t ? null : 'place:' + t; A.ui.ghost = null; A.ui.wallStart = null; A.ui.ghostTiles = null; cmdSig = '';
           if (A.ui.pending) toast(T.wall ? 'Muralha: toque onde ela começa e depois onde termina. Cada bloco custa ' + T.cost + '. Toque de novo no botão para sair.' : 'Toque no chão perto da base para construir: ' + T.name + '.');
+        };
+        bar.appendChild(b);
+      });
+      upgradables().forEach(function (ub) {
+        var T = G.TYPES[ub.t], b = document.createElement('button'), alien = G.FACTIONS[f].kind === 'alien';
+        b.className = 'ub mod upb'; b.dataset.u = ub.id; b.title = (alien ? 'Evoluir ' : 'Melhorar ') + T.name + ': mais unidades no limite, produção mais rápida e unidades novas';
+        var c = document.createElement('canvas'); icon(c, ub.t, f); b.appendChild(c);
+        var n = document.createElement('span'); n.className = 'n'; n.textContent = (alien ? 'Evoluir ' : 'Melhorar ') + T.name.split(' ')[0]; b.appendChild(n);
+        var co = document.createElement('span'); co.className = 'c'; co.innerHTML = G.ICON.up + T.up.cost; b.appendChild(co);
+        var pg = document.createElement('span'); pg.className = 'pg'; b.appendChild(pg);
+        b.onclick = function () {
+          var P = A.S.players[A.me], e = A.S.byId[ub.id]; if (!e || e.upg) return;
+          if (P.credits < T.up.cost) { toast('Energia insuficiente.'); G.Voice.say('Energia insuficiente', f); return; }
+          A.cmd({ c: 'upgrade', id: ub.id }); toast((alien ? 'Evoluindo ' : 'Melhorando ') + T.name + '…');
         };
         bar.appendChild(b);
       });
@@ -599,7 +620,15 @@
       b.addEventListener('pointerleave', function () { clearTimeout(press); });
       b.onclick = function () {
         if (held) return;
-        if (!G.producers(A.S, A.me, t).length) { var nt = G.needText(A.S, A.me, t); toast(nt); G.Voice.say(nt, f); return; }
+        if (!G.producers(A.S, A.me, t).length) {
+          var need = G.PRODUCER[T.role], mod = need && need[1] > 1 && A.S.ents.find(function (e) { return e.o === A.me && e.hp > 0 && e.bp >= 1 && G.TYPES[e.t].role === need[0]; });
+          if (mod) {
+            A.ui.sel = {}; A.ui.sel[mod.id] = 1; centerOn(mod.x, mod.y); cmdSig = '';
+            var MT2 = G.TYPES[mod.t]; toast(mod.upg ? MT2.name + ' já está melhorando: ' + Math.floor(mod.upg * 100) + '%.' : 'Toque em ' + (G.FACTIONS[f].kind === 'alien' ? 'Evoluir' : 'Melhorar') + ' (' + MT2.up.cost + ') para liberar ' + T.name + '.');
+            return;
+          }
+          var nt = G.needText(A.S, A.me, t); toast(nt); G.Voice.say(nt, f); return;
+        }
         A.cmd({ c: 'build', t: t });
       };
       b.oncontextmenu = function (e) { e.preventDefault(); clearTimeout(press); if (!held) A.cmd({ c: 'cancel', t: t }); held = true; };
@@ -669,8 +698,10 @@
     else obj = A.mode === 'solo' ? 'Destrua o QG inimigo' : (A.mode === 'host' ? 'Online · anfitrião' : 'Online · convidado');
     $('hObj').textContent = obj;
     // botões de produção
+    if (A.ui.tab === 'b') { var us = upgradables().map(function (e) { return e.id; }).join(','); if (us !== upSig) buildBar(); }
     var counts = P.qc || {}, prog = P.qp || {};
     document.querySelectorAll('#buildBar .ub').forEach(function (b) {
+      if (b.dataset.u) { var ue = S.byId[b.dataset.u]; if (!ue) return; var UT2 = G.TYPES[ue.t]; b.classList.toggle('off', !ue.upg && P.credits < UT2.up.cost); b.classList.toggle('on', !!ue.upg); b.querySelector('.pg').style.width = ue.upg ? Math.min(100, ue.upg * 100) + '%' : '0'; if (ue.upg) b.querySelector('.c').textContent = Math.floor(ue.upg * 100) + '%'; return; }
       if (b.dataset.m) { var MT = G.TYPES[b.dataset.m]; b.classList.toggle('off', P.credits < MT.cost); b.classList.toggle('on', A.ui.pending === 'place:' + b.dataset.m); return; }
       var t = b.dataset.t; if (!t) return;
       var T = G.TYPES[t], q = b.querySelector('.q'), pg = b.querySelector('.pg'), lk = b.querySelector('.lk');
@@ -740,9 +771,9 @@
       ['extgo', cnt.ext && !cnt.extB, 'Selecione o ' + nm('ext') + ', leve até uma fenda brilhante e toque em Instalar.'],
       ['barr', (cnt.extB || 0) >= 1 && !cnt.barr, 'Abra a aba Módulos e construa um ' + nm('barr') + ' para treinar soldados.'],
       ['army', barr && army < 3, 'Treine soldados: toque nas unidades liberadas pelo ' + nm('barr') + '.'],
-      ['pop', pop >= pc - 1, 'Limite de unidades atingido: construa mais uma ' + nm('power') + ' (aba Módulos).'],
+      ['pop', pop >= pc - 1, 'Limite de unidades atingido: construa mais uma ' + nm('power') + ' ou melhore o ' + nm('barr') + ' (aba Módulos).'],
       ['ext2', S.time > 70 && (cnt.extB || 0) < 2, 'Mais energia: instale outro ' + nm('ext') + ' em uma fenda livre.'],
-      ['up', barr && barr.lv < 2 && S.time > 100, 'Selecione o ' + nm('barr') + ' e toque em Melhorar para liberar novas unidades.'],
+      ['up', barr && barr.lv < 2 && S.time > 100, 'Abra a aba Módulos e toque em Melhorar ' + nm('barr').split(' ')[0] + ': mais soldados e unidades novas.'],
       ['fact', S.time > 120 && !cnt.fact, 'Construa uma ' + nm('fact') + ' para robôs, minas, tanques e artilharia.'],
       ['atk', army >= 8, 'Seu exército está pronto: toque em Exército, depois Atacar, e toque perto do QG inimigo.']
     ];
