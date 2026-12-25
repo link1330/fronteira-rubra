@@ -35,6 +35,7 @@ var G = window.G || (window.G = {});
   if (!cfg || !cfg.apiKey) { // contas desligadas (desenvolvimento): joga livre
     var b = $('acctBtn'); if (b) b.hidden = true;
     So.access = true; So.why = '';
+    setTimeout(function () { if (G.App && G.App.onAccess) G.App.onAccess(); }, 0);
     return;
   }
   So.canPlay = function () { return So.access === true; };

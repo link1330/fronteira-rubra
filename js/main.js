@@ -38,7 +38,8 @@
   function biomePick() { return mapPick === 'rand' ? G.BIOME_KEYS[Math.floor(Math.random() * G.BIOME_KEYS.length)] : mapPick; }
 
   // só joga quem tem acesso (login com Google + convite); sem contas configuradas o jogo fica livre
-  function canPlay() { return !G.Social || !G.Social.canPlay || G.Social.canPlay(); }
+  // o sistema de contas carrega depois deste arquivo: até ele decidir, ninguém entra em sala (antes isso deixava entrar sem convite)
+  function canPlay() { return !!G.Social && (!G.Social.canPlay || G.Social.canPlay()); }
   A.onAccess = function () { tryJoinFromHash(); };
   document.querySelectorAll('[data-go]').forEach(function (b) {
     b.onclick = function () {
