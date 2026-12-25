@@ -16,8 +16,13 @@ G.rng = function (seed) {
 G.BIOMES = {
   marte: { name: 'Deserto vermelho' },
   verde: { name: 'Colônia verde (com rios)' },
-  cinza: { name: 'Planície de cinzas' }
+  cinza: { name: 'Planície de cinzas' },
+  gelo: { name: 'Planeta gelado (fendas de gelo)' },
+  lava: { name: 'Mundo vulcânico (rios de lava)' },
+  cristal: { name: 'Cânion de cristal (labirinto)' }
 };
+// tamanhos de mapa: lado em tiles para 2 jogadores e para 3 ou 4
+G.MAP_SIZES = { normal: { name: 'Normal', k: 1 }, grande: { name: 'Grande', k: 1.3 }, enorme: { name: 'Enorme', k: 1.6 } };
 G.BIOME_KEYS = Object.keys(G.BIOMES);
 // cópias simétricas de um tile: 2 (espelho pelo centro) ou 4 (também pelos eixos) conforme o número de jogadores
 G.mirrors = function (map, x, y) {
@@ -25,15 +30,16 @@ G.mirrors = function (map, x, y) {
   if (map.sym === 4) out.push([N - 1 - x, y], [x, N - 1 - y]);
   return out;
 };
-G.makeMap = function (seed, biome, np) {
+G.makeMap = function (seed, biome, np, size) {
   if (!G.BIOMES[biome]) biome = G.BIOME_KEYS[(seed >>> 0) % G.BIOME_KEYS.length];
-  var four = (np || 2) > 2;
-  var N = four ? 72 : G.MAP, r = G.rng(seed), solid = new Uint8Array(N * N);
+  var four = (np || 2) > 2, K = (G.MAP_SIZES[size] || G.MAP_SIZES.normal).k;
+  var N = Math.round((four ? 72 : G.MAP) * K / 2) * 2, r = G.rng(seed), solid = new Uint8Array(N * N);
+  function sc(p) { return [Math.round(7 + (p[0] - 7) * K), Math.round(7 + (p[1] - 7) * K)]; }
   // Local das bases sorteado a cada partida (cantos, laterais, meio da borda), sempre espelhado para ser justo:
   // cada base recebe o mesmo terreno e as mesmas fendas por perto. Quem fica em qual lugar também é sorteado.
   // 4 jogadores: 0 e 1 sempre em lados opostos (como no 2 contra 2).
   var cand = four ? [[7, 7], [7, 7], [7, 17], [17, 7], [11, 11]] : [[7, 7], [7, 7], [7, 19], [19, 7], [7, 31], [31, 7], [10, 25], [25, 10]];
-  var a0 = cand[Math.floor(r() * cand.length)];
+  var a0 = sc(cand[Math.floor(r() * cand.length)]);
   var allB = G.mirrors({ N: N, sym: four ? 4 : 2 }, a0[0], a0[1]).map(function (q) { return { x: q[0], y: q[1] }; });
   if (r() < 0.5) allB = four ? [allB[1], allB[0], allB[3], allB[2]] : [allB[1], allB[0]];
   if (four && r() < 0.5) allB = [allB[2], allB[3], allB[0], allB[1]];
@@ -50,19 +56,35 @@ G.makeMap = function (seed, biome, np) {
     G.mirrors(mm, x, y).forEach(function (q) { solid[q[1] * N + q[0]] = 1; });
   }
   // aglomerados de rocha
-  var blobs = four ? 11 + Math.floor(r() * 4) : 16 + Math.floor(r() * 6);
+  var blobs = Math.round((four ? 11 + Math.floor(r() * 4) : 16 + Math.floor(r() * 6)) * K * K * (biome === 'cristal' ? 2.2 : biome === 'gelo' ? 0.7 : 1));
   for (var b = 0; b < blobs; b++) {
     var cx = Math.floor(r() * N), cy = Math.floor(r() * N / 2 + r() * N / 2);
-    var rad = 1.5 + r() * 3.2;
+    var rad = biome === 'cristal' ? 1.2 + r() * 2.2 : 1.5 + r() * 3.2;
     for (var y = Math.floor(cy - rad); y <= cy + rad; y++)
       for (var x = Math.floor(cx - rad); x <= cx + rad; x++) {
         var d = Math.hypot(x - cx, y - cy) + (r() - 0.5) * 1.6;
         if (d < rad) set(x, y);
       }
   }
+  // gelo: fendas sinuosas; lava: rios e lagos de lava (2 = bloqueia tropas terrestres, voadores passam)
+  function liq(x, y) { if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1 || !farFromBases(x, y, 10)) return; G.mirrors(mm, x, y).forEach(function (q) { solid[q[1] * N + q[0]] = 2; }); }
+  if (biome === 'gelo' || biome === 'lava') {
+    var nc = Math.round((biome === 'gelo' ? 7 : 4) * K * K);
+    for (var c = 0; c < nc; c++) {
+      var px = r() * N, py = r() * N, ang = r() * 6.3, len = (biome === 'gelo' ? 8 : 14) + r() * 12 * K, wid = biome === 'gelo' ? 0.7 : 1.3;
+      for (var st = 0; st < len; st += 0.5) {
+        ang += (r() - 0.5) * 0.5; px += Math.cos(ang) * 0.5; py += Math.sin(ang) * 0.5;
+        for (var oy2 = -2; oy2 <= 2; oy2++) for (var ox2 = -2; ox2 <= 2; ox2++) if (Math.hypot(ox2, oy2) <= wid) liq(Math.round(px + ox2), Math.round(py + oy2));
+      }
+    }
+    if (biome === 'lava') for (var lk = 0; lk < Math.round(3 * K * K); lk++) { // lagos de lava
+      var lx0 = r() * N, ly0 = r() * N, lr = 1.8 + r() * 2;
+      for (var yy = -4; yy <= 4; yy++) for (var xx2 = -4; xx2 <= 4; xx2++) if (Math.hypot(xx2, yy) + (r() - 0.5) < lr) liq(Math.round(lx0 + xx2), Math.round(ly0 + yy));
+    }
+  }
   // garante a diagonal central livre (corredor)
   for (var i = 0; i < N; i++) for (var w = -1; w <= 1; w++) {
-    var xx = i + w; if (xx >= 0 && xx < N) { solid[i * N + xx] = 0; if (four) solid[i * N + (N - 1 - xx)] = 0; }
+    var xx = i + w; if (xx >= 0 && xx < N) { if (biome !== 'verde' || solid[i * N + xx] !== 2) solid[i * N + xx] = 0; if (four) solid[i * N + (N - 1 - xx)] = 0; }
   }
   // cada base tem um caminho limpo de rocha até o centro do mapa
   var cc = (N - 1) / 2;
@@ -70,7 +92,7 @@ G.makeMap = function (seed, biome, np) {
     var len = Math.hypot(cc - bb.x, cc - bb.y);
     for (var t = 0; t <= len; t += 0.5) {
       var lx = Math.round(bb.x + (cc - bb.x) * t / len), ly = Math.round(bb.y + (cc - bb.y) * t / len);
-      for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) { var kk = (ly + oy) * N + lx + ox; if (solid[kk] === 1) solid[kk] = 0; }
+      for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) { var kk = (ly + oy) * N + lx + ox; if (solid[kk] === 1 || (solid[kk] === 2 && biome !== 'verde')) solid[kk] = 0; }
     }
   });
   // rio sinuoso cruzando o meio do mapa (2 = água: bloqueia tropas terrestres, não bloqueia voadores)
@@ -80,14 +102,14 @@ G.makeMap = function (seed, biome, np) {
     for (var qy = 1; qy < N - 1; qy++) for (var qx = 1; qx < N - 1; qx++) {
       var wv1 = Math.sin(qy * 0.2 + ph4) * 1.6, wv2 = Math.sin(qx * 0.2 + ph4) * 1.6;
       var onA = Math.abs(qx - c4 - wv1) < 1.4, onB = Math.abs(qy - c4 - wv2) < 1.4;
-      var fA = Math.abs(qy - c4) < 3 || Math.abs(Math.abs(qy - c4) - 18) < 2.5, fB = Math.abs(qx - c4) < 3 || Math.abs(Math.abs(qx - c4) - 18) < 2.5;
+      var fA = Math.abs(qy - c4) < 3 || Math.abs(Math.abs(qy - c4) - 18 * K) < 2.5, fB = Math.abs(qx - c4) < 3 || Math.abs(Math.abs(qx - c4) - 18 * K) < 2.5;
       if ((onA && !fA) || (onB && !fB)) solid[qy * N + qx] = 2;
     }
   } else if (biome === 'verde') {
     var ph = r() * 6, amp = 2.5 + r() * 2;
     for (var ry = 1; ry < N - 1; ry++) for (var rx = 1; rx < N - 1; rx++) {
       var sd = rx + ry - (N - 1), td = rx - ry, wave = Math.sin(td * 0.16 + 0) * amp + Math.sin(td * 0.37) * 1.2;
-      var ford = Math.abs(td) < 3 || Math.abs(Math.abs(td) - 20) < 2.5;
+      var ford = Math.abs(td) < 3 || Math.abs(Math.abs(td) - 20 * K) < 2.5 || (K > 1.2 && Math.abs(Math.abs(td) - 40 * K) < 2.5);
       if (Math.abs(sd - wave) < 1.6 && !ford) solid[ry * N + rx] = 2;
       else if (ford && Math.abs(sd - wave) < 1.6) solid[ry * N + rx] = 0;
     }
@@ -95,12 +117,14 @@ G.makeMap = function (seed, biome, np) {
   // bordas sólidas
   for (var k = 0; k < N; k++) { solid[k] = solid[(N - 1) * N + k] = solid[k * N] = solid[k * N + N - 1] = 1; }
 
-  var map = { seed: seed, biome: biome, N: N, solid: solid, bases: bases, vents: [], r: r, ventSeq: 0, sym: mm.sym, wallAt: new Int32Array(N * N) };
+  var map = { seed: seed, biome: biome, size: size || 'normal', N: N, solid: solid, bases: bases, vents: [], r: r, ventSeq: 0, sym: mm.sym, wallAt: new Int32Array(N * N) };
   // fendas iniciais (5 pares espelhados), algumas perto de cada base
   var spots = four ? [[12, 6], [6, 13], [17, 15], [24, 8], [8, 24]] : [[12, 6], [6, 13], [18, 16], [26, 9], [9, 27]];
   // as posições são relativas à base 0, viradas para o centro do mapa
+  if (K > 1.1) spots = spots.concat([[22, 30], [30, 22]]);
+  if (K > 1.4) spots = spots.concat([[14, 36], [36, 14]]);
   for (var s = 0; s < spots.length; s++) {
-    var vx = A0.x + (spots[s][0] - 7) * sx0, vy = A0.y + (spots[s][1] - 7) * sy0;
+    var Ks = s < 2 ? 1 : K, vx = A0.x + Math.round((spots[s][0] - 7) * Ks) * sx0, vy = A0.y + Math.round((spots[s][1] - 7) * Ks) * sy0;
     vx = Math.max(2, Math.min(N - 3, vx)); vy = Math.max(2, Math.min(N - 3, vy));
     G.addVentPair(map, vx + Math.floor(r() * 3 - 1), vy + Math.floor(r() * 3 - 1));
   }

@@ -3,7 +3,7 @@
 var G = window.G || (window.G = {});
 
 G.newGame = function (o) {
-  var np = o.factions.length, map = G.makeMap(o.seed, o.biome, np);
+  var np = o.factions.length, map = G.makeMap(o.seed, o.biome, np, o.size);
   var S = {
     map: map, ents: [], byId: {}, nextId: 1, tick: 0, time: o.startTime || 20,
     players: [], fx: [], newFx: [], shells: [], strikes: [], winner: -1, msgs: [],
@@ -162,6 +162,20 @@ G.issue = function (S, p, c) {
       for (var q = 0; q < units.length; q++) G.deploy(S, units[q], false);
       return;
     }
+    case 'missile': {
+      if (typeof c.x !== 'number' || typeof c.y !== 'number') return;
+      var MS = G.MISSILE, N0 = S.map.N * G.TILE, mx = Math.max(0, Math.min(N0, c.x)), my = Math.max(0, Math.min(N0, c.y)), silo = null;
+      for (var si = 0; si < S.ents.length; si++) { var se = S.ents[si]; if (se.o === p && se.hp > 0 && se.bp >= 1 && G.TYPES[se.t].role === 'silo' && !(se.mcd > 0)) { silo = se; break; } }
+      if (!silo) { if (!pl.ai) G.msg(S, p, 'Nenhum silo pronto: espere recarregar.'); return; }
+      if (pl.credits < MS.cost) { if (!pl.ai) G.msg(S, p, 'Energia insuficiente.'); return; }
+      pl.credits -= MS.cost; silo.mcd = MS.cd;
+      var md = Math.hypot(mx - silo.x, my - silo.y), dur = Math.max(2, md / MS.speed);
+      S.shells.push({ x0: silo.x, y0: silo.y, x: mx, y: my, t: 0, dur: dur, o: p, dmg: MS.dmg, splash: MS.splash, f: pl.f, src: silo.id, big: 1 });
+      G.addFx(S, { k: 'shell', x1: silo.x, y1: silo.y, x2: mx, y2: my, f: pl.f, big: 1, life: dur });
+      G.addFx(S, { k: 'mark', x: mx, y: my, r: MS.splash, f: pl.f, life: dur });
+      G.msgFoes(S, p, 'Alerta: míssil inimigo a caminho!');
+      return;
+    }
     case 'strike': {
       var st = fac.strike;
       if (pl.strikeCd > 0 || pl.credits < st.cost) return;
@@ -180,9 +194,12 @@ G.RELICS = {
   escudo: { name: 'Relíquia do Escudo', text: 'suas tropas recebem metade do dano por 40 s', color: '#7ad8ff' },
   eter:   { name: 'Relíquia do Éter', text: '+500 de energia', color: '#ffb347' },
   visao:  { name: 'Relíquia da Visão', text: 'revela o mapa inteiro por 30 s', color: '#ffffff' },
-  raio:   { name: 'Relíquia da Tempestade', text: 'raios atingem todos os inimigos à vista', color: '#c89bff' }
+  raio:   { name: 'Relíquia da Tempestade', text: 'raios atingem todos os inimigos à vista', color: '#c89bff' },
+  colosso: { name: 'Relíquia do Colosso', text: 'um gigante desperta e luta por você', color: '#ffd23f', unique: true }
 };
 G.RELIC_KEYS = Object.keys(G.RELICS);
+G.COLOSSO_AT = 300;
+G.RELIC_RAND = G.RELIC_KEYS.filter(function (k) { return !G.RELICS[k].unique; });
 G.placeRelics = function (S) {
   var m = S.map, N = m.N, r = G.rng((m.seed || 1) * 7 + 3), n = 0;
   S.relics = [];
@@ -194,10 +211,14 @@ G.placeRelics = function (S) {
     var close = cp.some(function (q, qi) { return qi > 0 && Math.abs(tx - q[0]) + Math.abs(ty - q[1]) < 6; });
     if (near || close) continue;
     if (S.relics.some(function (q) { return Math.hypot(q.x / G.TILE - tx, q.y / G.TILE - ty) < 8; })) continue;
-    var k = G.RELIC_KEYS[Math.floor(r() * G.RELIC_KEYS.length)];
+    var k = G.RELIC_RAND[Math.floor(r() * G.RELIC_RAND.length)];
     for (var ci = 0; ci < cp.length; ci++) S.relics.push({ id: S.relics.length + 1, k: k, x: (cp[ci][0] + 0.5) * G.TILE, y: (cp[ci][1] + 0.5) * G.TILE });
     n++;
   }
+  // só uma Relíquia do Colosso por partida, no centro do mapa (mesma distância de todas as bases)
+  var c0 = Math.floor(N / 2), best = null;
+  for (var rr = 0; rr < 6 && !best; rr++) for (var oy = -rr; oy <= rr && !best; oy++) for (var ox = -rr; ox <= rr; ox++) if (G.isFree(m, c0 + ox, c0 + oy)) { best = [c0 + ox, c0 + oy]; break; }
+  if (best) S.colosso = { id: 900, k: 'colosso', x: best[0] * G.TILE, y: best[1] * G.TILE }; // aparece aos 5 minutos
 };
 G.takeRelic = function (S, rl, p) {
   var pl = S.players[p], R = G.RELICS[rl.k];
@@ -209,6 +230,13 @@ G.takeRelic = function (S, rl, p) {
   else if (rl.k === 'escudo') pl.shield = S.time + 40;
   else if (rl.k === 'eter') pl.credits = Math.min(pl.cap || 9999, pl.credits + 500);
   else if (rl.k === 'visao') pl.reveal = S.time + 30;
+  else if (rl.k === 'colosso') {
+    var tt = G.FACTIONS[pl.f].kind === 'alien' ? 'nyx_titan' : 'aur_titan', ti = G.spawn(S, tt, p, rl.x, rl.y);
+    G.addFx(S, { k: 'spawn', x: rl.x, y: rl.y, f: pl.f, o: p, u: 1, life: 1 });
+    G.msg(S, p, G.TYPES[tt].name + ' despertou e está sob seu comando!');
+    G.msgFoes(S, p, 'Alerta! O inimigo despertou um ' + G.TYPES[tt].name + ' no centro do mapa!');
+    if (ti) ti.order = null;
+  }
   else if (rl.k === 'raio') S.ents.forEach(function (e) {
     if (G.foe(S, e.o, p) && e.hp > 0 && G.seenBy(S, p, e)) { G.addFx(S, { k: 'bolt', x: e.x, y: e.y, life: 0.5 }); G.damage(S, e, G.TYPES[e.t].building ? 90 : 70, null); }
   });
@@ -431,7 +459,7 @@ G.fire = function (S, e, tgt) {
   var f = S.players[e.o].f;
   if (T.shell) {
     var d = Math.hypot(tgt.x - e.x, tgt.y - e.y);
-    var sh = { x0: e.x, y0: e.y, x: tgt.x, y: tgt.y, t: 0, dur: Math.max(0.6, d / 330), o: e.o, dmg: T.dmg * fav, splash: T.splash, f: f, src: e.id };
+    var sh = { x0: e.x, y0: e.y, x: tgt.x, y: tgt.y, t: 0, dur: Math.max(0.6, d / 330), o: e.o, dmg: T.dmg * fav * (T.role === 'arty' && S.players[e.o].lvl ? 1 + (S.players[e.o].lvl.art || 0) * G.RES.art.step : 1), splash: T.splash, f: f, src: e.id };
     S.shells.push(sh);
     G.addFx(S, { k: 'shell', x1: e.x, y1: e.y, x2: tgt.x, y2: tgt.y, f: f, life: sh.dur });
   } else {
@@ -441,13 +469,21 @@ G.fire = function (S, e, tgt) {
 };
 
 // motivo para não poder pesquisar agora (ou null)
+// silos do jogador: quantos prontos e quanto falta para o próximo
+G.siloInfo = function (S, p) {
+  var P = S.players[p]; if (S.mirror) return P.ms || { n: 0, ready: 0, cd: 0 };
+  var n = 0, ready = 0, cd = 1e9;
+  for (var i = 0; i < S.ents.length; i++) { var e = S.ents[i]; if (e.o !== p || e.hp <= 0 || e.bp < 1 || G.TYPES[e.t].role !== 'silo') continue; n++; if (!(e.mcd > 0)) ready++; else cd = Math.min(cd, e.mcd); }
+  return { n: n, ready: ready, cd: ready ? 0 : (n ? cd : 0) };
+};
 G.resBlock = function (S, p, k) {
   var pl = S.players[p], RK = G.RES[k], cur = (pl.lvl && pl.lvl[k]) || 0;
   if (cur >= RK.max) return G.resName(pl.f, k) + ' já está no nível máximo.';
   if (pl.res && pl.res[k]) return G.resName(pl.f, k) + ' já está sendo pesquisado.';
   var barr = false, adv = false;
   for (var i = 0; i < S.ents.length; i++) { var e = S.ents[i], T = G.TYPES[e.t]; if (e.o !== p || e.hp <= 0 || e.bp < 1) continue; if (T.role === 'barr') barr = true; if ((T.role === 'barr' || T.role === 'fact') && (e.lv || 1) >= 2) adv = true; }
-  if (!barr) return 'Construa um ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + ' para pesquisar.';
+  if (RK.need === 'fact') { var fac = S.ents.some(function (e) { return e.o === p && e.hp > 0 && e.bp >= 1 && G.TYPES[e.t].role === 'fact'; }); if (!fac) return 'Construa uma ' + G.TYPES[G.typeOf(pl.f, 'fact')].name + ' para pesquisar.'; }
+  else if (!barr) return 'Construa um ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + ' para pesquisar.';
   if (cur >= 2 && !adv) return 'O nível 3 exige ' + G.TYPES[G.typeOf(pl.f, 'barr')].name + ' ou ' + G.TYPES[G.typeOf(pl.f, 'fact')].name + ' melhorado.';
   return null;
 };
@@ -457,6 +493,7 @@ G.damage = function (S, tgt, amt, src) {
   if (owner.shield > S.time) amt *= 0.5;
   if (src && src.o !== undefined && src.id !== undefined && S.players[src.o].lvl) amt *= 1 + (S.players[src.o].lvl.wpn || 0) * G.RES.wpn.step;
   if (owner.lvl && owner.lvl.arm && !G.TYPES[tgt.t].building) amt *= 1 - owner.lvl.arm * G.RES.arm.step;
+  if (owner.lvl && owner.lvl.art && G.TYPES[tgt.t].role === 'arty') amt /= 1 + owner.lvl.art * G.RES.art.step; // artilharia mais resistente
   tgt.hp -= amt; tgt.hit = 0.15;
   if (G.TYPES[tgt.t].building && src && (!owner.alertT || S.time - owner.alertT > 25)) { owner.alertT = S.time; G.msg(S, tgt.o, 'Base sob ataque!'); }
   if (src && src.o !== undefined) tgt.lastAttacker = src.id;
@@ -544,7 +581,7 @@ G.step = function (S) {
     }
   }
   // novas fendas de éter
-  if (S.time - S.lastVent > G.VENT_EVERY && S.map.vents.length < (S.players.length > 2 ? G.MAX_VENTS4 : G.MAX_VENTS)) {
+  if (S.time - S.lastVent > G.VENT_EVERY && S.map.vents.length < (S.players.length > 2 ? G.MAX_VENTS4 : G.MAX_VENTS) * (G.MAP_SIZES[S.map.size] || G.MAP_SIZES.normal).k) {
     S.lastVent = S.time;
     var N = S.map.N, r = S.map.r;
     var nv = G.addVentPair(S.map, 4 + Math.floor(r() * (N - 8)), 4 + Math.floor(r() * (N / 2)));
@@ -564,7 +601,8 @@ G.step = function (S) {
   }
   G.separate(S);
 
-  // projéteis de artilharia
+  for (var mc = 0; mc < ents.length; mc++) if (ents[mc].mcd > 0) ents[mc].mcd -= dt; // recarga dos silos
+  // projéteis de artilharia (e mísseis)
   for (var s = S.shells.length - 1; s >= 0; s--) {
     var sh = S.shells[s]; sh.t += dt;
     if (sh.t >= sh.dur) {
@@ -575,7 +613,7 @@ G.step = function (S) {
         var d = Math.hypot(t.x - sh.x, t.y - sh.y);
         if (d < sh.splash + G.TYPES[t.t].size * 0.5) G.damage(S, t, sh.dmg * (d < sh.splash * 0.4 ? 1 : 0.6), { o: sh.o, id: sh.src });
       }
-      G.addFx(S, { k: 'boom', x: sh.x, y: sh.y, r: sh.splash * 0.7, f: sh.f, small: true, life: 0.5 });
+      G.addFx(S, { k: 'boom', x: sh.x, y: sh.y, r: sh.splash * 0.7, f: sh.f, small: !sh.big, life: sh.big ? 1.1 : 0.5 });
     }
   }
   // ataques especiais
@@ -591,6 +629,11 @@ G.step = function (S) {
       }
       G.addFx(S, { k: 'strike', x: st.x, y: st.y, r: spec.radius, f: st.f, life: 1.2 });
     }
+  }
+  if (S.colosso && S.time >= G.COLOSSO_AT) {
+    S.relics.push(S.colosso); S.colosso = null;
+    G.addFx(S, { k: 'vent', x: S.relics[S.relics.length - 1].x, y: S.relics[S.relics.length - 1].y, life: 2 });
+    G.msg(S, -1, 'A Relíquia do Colosso despertou no centro do mapa! Quem chegar primeiro ganha um gigante.');
   }
   // relíquias: a primeira unidade que encostar leva
   if (S.relics && S.tick % 4 === 0) {

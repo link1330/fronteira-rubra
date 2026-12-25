@@ -16,7 +16,7 @@ G.FACTIONS = {
     favored: 'day',
     hq: 'aur_hq',
     units: ['aur_ext', 'aur_fuz', 'aur_med', 'aur_falc', 'aur_robo', 'aur_mina', 'aur_egide', 'aur_onix', 'aur_obus'],
-    modules: ['aur_power', 'aur_barr', 'aur_fact', 'aur_wall'],
+    modules: ['aur_power', 'aur_barr', 'aur_fact', 'aur_silo', 'aur_wall'],
     strike: { name: 'Bombardeio orbital', cost: 250, cd: 45, radius: 80, dmg: 140, delay: 2.5 }
   },
   nyx: {
@@ -25,7 +25,7 @@ G.FACTIONS = {
     favored: 'night',
     hq: 'nyx_hq',
     units: ['nyx_sif', 'nyx_rast', 'nyx_med', 'nyx_esp', 'nyx_cara', 'nyx_mina', 'nyx_espin', 'nyx_behe', 'nyx_cusp'],
-    modules: ['nyx_power', 'nyx_barr', 'nyx_fact', 'nyx_wall'],
+    modules: ['nyx_power', 'nyx_barr', 'nyx_fact', 'nyx_silo', 'nyx_wall'],
     strike: { name: 'Chuva de esporos', cost: 250, cd: 45, radius: 90, dmg: 120, delay: 2.5 },
     regen: 1.2   // organismos se regeneram (hp/s)
   }
@@ -40,6 +40,8 @@ G.TYPES = {
                cost: 60,  build: 3, hp: 78,  speed: 56, range: 150, dmg: 9,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
   aur_onix:  { f: 'aurora', role: 'heavy', name: 'Blindado Ônix',   desc: 'Tanque pesado de assalto. Só alvos terrestres.',
                cost: 180, build: 7, hp: 270, speed: 40, range: 170, dmg: 30, rof: 1.4, vision: 210, air: false, hitAir: false, hitGround: true, size: 21 },
+  aur_titan: { f: 'aurora', role: 'titan', name: 'Colosso Titã', desc: 'Robô gigante despertado pela Relíquia do Colosso. Canhões e metralhadoras pesadas.',
+               cost: 0, build: 30, hp: 1300, speed: 34, range: 200, dmg: 48, rof: 1.0, vision: 280, air: false, hitAir: true, hitGround: true, size: 30 },
   aur_falc:  { f: 'aurora', role: 'scout', name: 'Drone Falcão',    desc: 'Batedor aéreo desarmado. Marca alvos e aumenta o alcance da artilharia.',
                cost: 90,  build: 4, hp: 70,  speed: 115, range: 0, dmg: 0, rof: 1, vision: 330, air: true, hitAir: false, hitGround: false, size: 14 },
   aur_obus:  { f: 'aurora', role: 'arty',  name: 'Obuseiro',        desc: 'Artilharia de longo alcance com dano em área. Fraca de perto.',
@@ -59,6 +61,8 @@ G.TYPES = {
                hp: 1600, range: 190, dmg: 12, rof: 1.0, vision: 280, hitAir: true, hitGround: true, size: 56 },
   aur_power: { f: 'aurora', role: 'power', name: 'Usina de Energia', building: true, module: true, cost: 150, build: 12, desc: 'Armazena +750 de energia e sustenta +8 unidades.',
                hp: 600, range: 0, dmg: 0, rof: 1, vision: 170, size: 34 },
+  aur_silo:  { f: 'aurora', role: 'silo', name: 'Silo de Mísseis', building: true, module: true, cost: 350, build: 20, desc: 'Lança um míssil em qualquer ponto do mapa que você escolher. Cada disparo custa energia e o silo precisa recarregar.',
+               hp: 600, range: 0, dmg: 0, rof: 1, vision: 160, size: 34 },
   aur_barr:  { f: 'aurora', role: 'barr',  name: 'Quartel', building: true, module: true, cost: 200, build: 15, desc: 'Treina Fuzileiros. Melhorado: +6 soldados no limite, treina 30% mais rápido e libera Medidrones e Drones Falcão.',
                up: { cost: 250, build: 20 }, hp: 750, range: 0, dmg: 0, rof: 1, vision: 180, size: 40 },
   aur_fact:  { f: 'aurora', role: 'fact',  name: 'Fábrica de Robôs', building: true, module: true, cost: 300, build: 20, desc: 'Monta Robôs, Minas e Égides. Melhorada: +6 unidades no limite, 30% mais rápida e libera Blindado Ônix e Obuseiro.',
@@ -81,6 +85,8 @@ G.TYPES = {
                cost: 55,  build: 3, hp: 84,  speed: 68, range: 135, dmg: 11,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
   nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Tanque vivo: casco blindado sobre seis patas com canhão de plasma nas costas. Dano brutal.',
                cost: 190, build: 7, hp: 380, speed: 42, range: 130, dmg: 40, rof: 1.3, vision: 200, air: false, hitAir: false, hitGround: true, size: 22 },
+  nyx_titan: { f: 'nyx', role: 'titan', name: 'Leviatã', desc: 'Monstro gigante despertado pela Relíquia do Colosso. Esmaga tudo pela frente.',
+               cost: 0, build: 30, hp: 1500, speed: 38, range: 140, dmg: 60, rof: 1.1, vision: 260, air: false, hitAir: true, hitGround: true, size: 32 },
   nyx_esp:   { f: 'nyx', role: 'scout', name: 'Esporo Alado',   desc: 'Batedor voador com ferrão leve. Marca alvos para a artilharia.',
                cost: 90,  build: 4, hp: 72,  speed: 122, range: 90, dmg: 4, rof: 0.8, vision: 300, air: true, hitAir: false, hitGround: true, size: 14 },
   nyx_cusp:  { f: 'nyx', role: 'arty',  name: 'Cuspidor',       desc: 'Humanoide que lança bolsas de ácido a longa distância. Dano em área.',
@@ -100,6 +106,8 @@ G.TYPES = {
                hp: 1600, range: 180, dmg: 13, rof: 1.0, vision: 280, hitAir: true, hitGround: true, size: 56 },
   nyx_power: { f: 'nyx', role: 'power', name: 'Glândula de Éter', building: true, module: true, cost: 150, build: 12, desc: 'Armazena +750 de biomassa e sustenta +8 criaturas.',
                hp: 580, range: 0, dmg: 0, rof: 1, vision: 170, size: 34 },
+  nyx_silo:  { f: 'nyx', role: 'silo', name: 'Glândula Balística', building: true, module: true, cost: 350, build: 20, desc: 'Cospe um esporo explosivo em qualquer ponto do mapa que você escolher. Cada disparo custa energia e a glândula precisa recarregar.',
+               hp: 640, range: 0, dmg: 0, rof: 1, vision: 160, size: 34 },
   nyx_barr:  { f: 'nyx', role: 'barr',  name: 'Câmara de Eclosão', building: true, module: true, cost: 200, build: 15, desc: 'Choca Caçadores. Evoluída: +6 criaturas no limite, choca 30% mais rápido e libera Simbiontes e Esporos Alados.',
                up: { cost: 250, build: 20 }, hp: 720, range: 0, dmg: 0, rof: 1, vision: 180, size: 40 },
   nyx_fact:  { f: 'nyx', role: 'fact',  name: 'Casulo de Mutação', building: true, module: true, cost: 300, build: 20, desc: 'Gera Carapaças, Bolsas Ácidas e Espinheiros. Evoluído: +6 criaturas no limite, 30% mais rápido e libera Behemoth e Cuspidor.',
@@ -121,11 +129,14 @@ G.UP_POP = 6;          // cada Quartel/Fábrica melhorado sustenta mais unidades
 G.UP_SPEED = 1.3;      // e produz mais rápido
 // Pesquisas do jogador (valem para todas as tropas: soldados, robôs, veículos e criaturas)
 // wpn = armas: +20% de dano por nível; arm = blindagem: -15% de dano recebido por nível. O nível 3 exige Quartel ou Fábrica melhorado.
+// míssil do Silo: custo por disparo, recarga (s), dano no centro e raio da explosão
+G.MISSILE = { cost: 150, cd: 40, dmg: 150, splash: 72, speed: 420 };
 G.RES = {
   wpn: { max: 3, step: 0.2, cost: [200, 325, 450], time: [25, 32, 40], names: { humano: 'Armamento', alien: 'Ferrões' }, icon: 'attack' },
-  arm: { max: 3, step: 0.15, cost: [200, 325, 450], time: [25, 32, 40], names: { humano: 'Blindagem', alien: 'Carapaça' }, icon: 'army' }
+  arm: { max: 3, step: 0.15, cost: [200, 325, 450], time: [25, 32, 40], names: { humano: 'Blindagem', alien: 'Carapaça' }, icon: 'army' },
+  art: { max: 3, step: 0.25, cost: [175, 300, 425], time: [25, 32, 40], names: { humano: 'Artilharia', alien: 'Glândulas Ácidas' }, icon: 'strike', need: 'fact' }
 };
-G.RES_KEYS = ['wpn', 'arm'];
+G.RES_KEYS = ['wpn', 'arm', 'art'];
 G.resName = function (f, k) { return G.RES[k].names[G.FACTIONS[f].kind === 'alien' ? 'alien' : 'humano']; };
 G.MOD_RANGE = 300;     // distância máxima de um módulo novo até a base
 G.MOD_NAMES = { hq: 'QG', barr: 'Quartel', fact: 'Fábrica' };

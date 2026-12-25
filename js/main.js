@@ -29,11 +29,12 @@
   // ================= painéis =================
   function panel(id, on) { $(id).classList.toggle('on', !!on); }
   document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { b.closest('.panel').classList.remove('on'); }; });
-  var facPick = 'aurora', diffPick = 'normal', misPick = 0, facFor = 'skir', mapPick = 'rand';
+  var facPick = 'aurora', diffPick = 'normal', misPick = 0, facFor = 'skir', mapPick = 'rand', sizePick = 'grande';
   function pickIn(sel, attr, val) { document.querySelectorAll(sel).forEach(function (b) { b.classList.toggle('sel', b.getAttribute(attr) === val); }); }
   document.querySelectorAll('[data-fac]').forEach(function (b) { b.onclick = function () { facPick = b.dataset.fac; pickIn('[data-fac]', 'data-fac', facPick); }; });
   document.querySelectorAll('[data-diff]').forEach(function (b) { b.onclick = function () { diffPick = b.dataset.diff; pickIn('[data-diff]', 'data-diff', diffPick); }; });
   document.querySelectorAll('[data-map]').forEach(function (b) { b.onclick = function () { mapPick = b.dataset.map; pickIn('[data-map]', 'data-map', mapPick); }; });
+  document.querySelectorAll('[data-msz]').forEach(function (b) { b.onclick = function () { sizePick = b.dataset.msz; pickIn('[data-msz]', 'data-msz', sizePick); }; });
   function biomePick() { return mapPick === 'rand' ? G.BIOME_KEYS[Math.floor(Math.random() * G.BIOME_KEYS.length)] : mapPick; }
 
   // só joga quem tem acesso (login com Google + convite); sem contas configuradas o jogo fica livre
@@ -69,7 +70,7 @@
     panel('pFac', 0);
     var other = facPick === 'aurora' ? 'nyx' : 'aurora';
     if (facFor === 'camp') startSolo({ factions: [facPick, other], mission: misPick });
-    else startSolo({ factions: [facPick, other], diff: diffPick, biome: biomePick() });
+    else startSolo({ factions: [facPick, other], diff: diffPick, biome: biomePick(), size: sizePick });
   };
 
   // ================= online: sala para até 4 jogadores =================
@@ -97,8 +98,8 @@
   function syncLobby() {
     if (!LOB) return;
     var pub = lobPublic();
-    LOB.slots.forEach(function (s, i) { if (s.k === 'human') G.Net.sendTo(s.gid, { k: 'lobby', slots: pub, mode: LOB.mode, biome: LOB.biome, you: i }); });
-    drawLobby({ slots: pub, mode: LOB.mode, biome: LOB.biome, you: 0 }, true);
+    LOB.slots.forEach(function (s, i) { if (s.k === 'human') G.Net.sendTo(s.gid, { k: 'lobby', slots: pub, mode: LOB.mode, biome: LOB.biome, size: LOB.size, you: i }); });
+    drawLobby({ slots: pub, mode: LOB.mode, biome: LOB.biome, size: LOB.size, you: 0 }, true);
   }
   // desenha os 4 lugares; o anfitrião pode mexer em tudo, o convidado só na própria facção
   function drawLobby(v, isHost) {
@@ -137,6 +138,7 @@
     });
     document.querySelectorAll('[data-lm]').forEach(function (bt) { bt.classList.toggle('on', bt.dataset.lm === v.mode); bt.disabled = !isHost; });
     document.querySelectorAll('[data-lb]').forEach(function (bt) { bt.classList.toggle('on', bt.dataset.lb === v.biome); bt.disabled = !isHost; });
+    document.querySelectorAll('[data-ls]').forEach(function (bt) { bt.classList.toggle('on', bt.dataset.ls === (v.size || 'grande')); bt.disabled = !isHost; });
     $('lobStart').hidden = !isHost; $('onShare').hidden = !isHost; $('lobWait').hidden = isHost;
     var n = v.slots.filter(function (s) { return s.k !== 'open'; }).length;
     $('lobStart').textContent = n >= 2 ? 'Começar partida (' + n + ' jogadores)' : 'Começar partida';
@@ -144,6 +146,7 @@
   }
   document.querySelectorAll('[data-lm]').forEach(function (bt) { bt.onclick = function () { if (!LOB) return; LOB.mode = bt.dataset.lm; G.Snd.play('click'); syncLobby(); }; });
   document.querySelectorAll('[data-lb]').forEach(function (bt) { bt.onclick = function () { if (!LOB) return; LOB.biome = bt.dataset.lb; G.Snd.play('click'); syncLobby(); }; });
+  document.querySelectorAll('[data-ls]').forEach(function (bt) { bt.onclick = function () { if (!LOB) return; LOB.size = bt.dataset.ls; G.Snd.play('click'); syncLobby(); }; });
 
   function showRoom() {
     var link = G.Net.link(G.Net.code);
@@ -156,7 +159,7 @@
     onStatus('Criando sala…');
     whenPeer(function (ok) {
       if (!ok) return onStatus('Não consegui carregar o módulo online. Verifique a internet e tente de novo.');
-      LOB = { slots: [{ k: 'host', name: myName(), f: myFac() }, { k: 'open' }, { k: 'open' }, { k: 'open' }], mode: 'ffa', biome: 'rand' };
+      LOB = { slots: [{ k: 'host', name: myName(), f: myFac() }, { k: 'open' }, { k: 'open' }, { k: 'open' }], mode: 'ffa', biome: 'rand', size: 'grande' };
       G.Net.host({
         status: function (s) {
           if (s !== 'waiting' || A.S || !LOB) return;
@@ -167,7 +170,7 @@
       });
     });
   };
-  function initFor(idx) { var g = A.NG; return { k: 'init', seed: g.seed, factions: g.factions, biome: g.biome, teams: g.teams, names: g.names, uids: g.uids, me: idx }; }
+  function initFor(idx) { var g = A.NG; return { k: 'init', seed: g.seed, factions: g.factions, biome: g.biome, size: g.size, teams: g.teams, names: g.names, uids: g.uids, me: idx }; }
   function hostOpen(gid, again, hello) {
     var name = String((hello && hello.name) || '').slice(0, 24);
     if (A.S && A.mode === 'host' && A.NG) { // partida em andamento: só quem já estava nela pode voltar
@@ -194,7 +197,7 @@
         if (Array.isArray(c.ids)) ok.ids = c.ids.slice(0, 60).map(Number);
         ['x', 'y', 'tid', 'id', 'x0', 'y0', 'x1', 'y1'].forEach(function (k) { if (typeof c[k] === 'number' && isFinite(c[k])) ok[k] = c[k]; });
         if (typeof c.t === 'string') ok.t = c.t;
-        if (c.k === 'wpn' || c.k === 'arm') ok.k = c.k;
+        if (G.RES[c.k]) ok.k = c.k;
         G.issue(A.S, idx, ok);
       }
       return;
@@ -230,12 +233,12 @@
     var teams = LOB.mode === '2v2' ? [0, 1, 0, 1] : filled.map(function (s, i) { return i; });
     var ai = filled.map(function (s) { return s.k === 'ai' ? { level: s.lv || 'normal' } : null; });
     var uids = filled.map(function (s) { return s.k === 'host' ? (G.Social && G.Social.uid ? G.Social.uid() : '') : s.k === 'human' ? (s.uid || '') : ''; });
-    A.NG = { seed: seed, factions: facs, biome: bio, teams: teams, names: names, uids: uids, gids: {}, away: {} };
+    A.NG = { seed: seed, factions: facs, biome: bio, size: LOB.size || 'grande', teams: teams, names: names, uids: uids, gids: {}, away: {} };
     if (G.Social && G.Social.befriend) G.Social.befriend(uids);
     filled.forEach(function (s, idx) { if (s.k === 'human') A.NG.gids[s.gid] = idx; });
     for (var g in A.NG.gids) G.Net.sendTo(g, initFor(A.NG.gids[g]));
     panel('pOnline', 0);
-    startGame({ mode: 'host', seed: seed, factions: facs, teams: teams, names: names, ai: ai, me: 0, biome: bio });
+    startGame({ mode: 'host', seed: seed, factions: facs, teams: teams, names: names, ai: ai, me: 0, biome: bio, size: A.NG.size });
   };
   $('onCopy').onclick = function () {
     var v = $('onLink').value;
@@ -280,7 +283,7 @@
     whenPeer(function (ok) {
       if (!ok) return onStatus('Não consegui carregar o módulo online. Verifique a internet e recarregue a página.');
       G.Net.join(m[1], {
-        status: function () { if (!A.S) onStatus('Conectando…'); },
+        status: function (s) { if (!A.S) onStatus(s === 'seeking' ? 'Procurando a sala do anfitrião… (se ele saiu da tela do jogo, peça para voltar)' : 'Conectando…'); },
         open: function () { if (!A.S) onStatus('Conectado! Entrando na sala…'); },
         msg: function (d) {
           if (!d) return;
@@ -309,7 +312,7 @@
   // ================= iniciar partidas =================
   function startSolo(o) {
     var seed = (Math.random() * 1e9) | 0, mission = o.mission !== undefined ? G.MISSIONS[o.mission] : null;
-    var cfg = { mode: 'solo', seed: seed, factions: o.factions, me: 0, diff: o.diff, missionIdx: o.mission, biome: mission ? mission.biome : o.biome };
+    var cfg = { mode: 'solo', seed: seed, factions: o.factions, me: 0, diff: o.diff, missionIdx: o.mission, biome: mission ? mission.biome : o.biome, size: mission ? 'normal' : (o.size || 'grande') };
     if (mission) {
       cfg.ai = mission.ai; cfg.armies = [mission.startArmy, mission.enemyArmy]; cfg.structures = [mission.startMods, mission.enemyMods]; cfg.credits = [mission.credits, mission.goal === 'survive' ? 400 : G.START_CREDITS];
       cfg.mission = { goal: mission.goal, time: mission.time, name: mission.name };
@@ -331,7 +334,7 @@
       A.S = G.newMirror(cfg.init);
     } else {
       var aiArr = cfg.mode === 'solo' ? [null, { level: cfg.ai }] : cfg.ai;
-      A.S = G.newGame({ seed: cfg.seed, biome: cfg.biome, factions: cfg.factions, teams: cfg.teams, names: cfg.names, ai: aiArr, armies: cfg.armies, structures: cfg.structures, credits: cfg.credits });
+      A.S = G.newGame({ seed: cfg.seed, biome: cfg.biome, size: cfg.size, factions: cfg.factions, teams: cfg.teams, names: cfg.names, ai: aiArr, armies: cfg.armies, structures: cfg.structures, credits: cfg.credits });
       if (cfg.mission) A.S.mission = { goal: cfg.mission.goal, time: cfg.mission.time, start: A.S.time };
     }
     G.initMini(A.S);
@@ -480,6 +483,7 @@
     if (!A.S) return;
     var w = toWorld(sx, sy), e = pick(sx, sy, touch), ui = A.ui, hasSel = selIds().length > 0, now = performance.now();
     if (ui.pending === 'strike') { A.cmd({ c: 'strike', x: w.x, y: w.y }); ui.pending = null; cmdSig = ''; return; }
+    if (ui.pending === 'missile') { A.cmd({ c: 'missile', x: w.x, y: w.y }); ui.pending = null; cmdSig = ''; G.Snd.play('click'); return; }
     if (ui.pending && ui.pending.indexOf('place:') === 0) {
       if (!touch && button === 2) { ui.pending = null; ui.ghost = null; ui.wallStart = null; ui.ghostTiles = null; cmdSig = ''; return; }
       var pt = ui.pending.slice(6);
@@ -553,7 +557,7 @@
   }
   mini.addEventListener('pointerdown', function (e) {
     mini.setPointerCapture(e.pointerId);
-    if (e.button === 2 || (A.ui.pending && A.ui.pending !== 'strike')) {
+    if (e.button === 2 || (A.ui.pending && A.ui.pending !== 'strike' && A.ui.pending !== 'missile')) {
       var r = mini.getBoundingClientRect(), ws = worldSize();
       order(A.ui.pending || 'move', (e.clientX - r.left) / r.width * ws, (e.clientY - r.top) / r.height * ws);
       A.ui.pending = null; cmdSig = ''; return;
@@ -597,7 +601,7 @@
       G.RES_KEYS.forEach(function (rk) {
         var RK = G.RES[rk], b = document.createElement('button');
         b.className = 'ub mod resb'; b.dataset.r = rk;
-        b.title = G.resName(f, rk) + ': ' + (rk === 'wpn' ? '+20% de dano por nível' : '-15% de dano recebido por nível') + ' para soldados, robôs e veículos';
+        b.title = G.resName(f, rk) + ': ' + (rk === 'wpn' ? '+20% de dano por nível para soldados, robôs e veículos' : rk === 'arm' ? '-15% de dano recebido por nível para soldados, robôs e veículos' : '+25% de dano e +25% de vida por nível para ' + G.TYPES[G.typeOf(f, 'arty')].name);
         var ic = document.createElement('span'); ic.className = 'ri'; ic.innerHTML = G.ICON[RK.icon]; b.appendChild(ic);
         var n = document.createElement('span'); n.className = 'n'; b.appendChild(n);
         var co = document.createElement('span'); co.className = 'c'; b.appendChild(co);
@@ -670,7 +674,8 @@
     var canDeploy = ids.some(function (id) { return G.TYPES[S.byId[id].t].deploy; });
     var selB = null; var sk = Object.keys(A.ui.sel); if (sk.length === 1) { var sb = S.byId[sk[0]]; if (sb && sb.o === A.me && G.TYPES[sb.t].up) selB = sb; }
     var canUp = selB && selB.lv < 2 && selB.bp >= 1 && !selB.upg;
-    var sig = [ids.length > 0, canDeploy, A.ui.pending, A.ui.boxMode, Math.ceil(P.strikeCd), P.credits >= st.cost, selB && selB.id, canUp, canUp && P.credits >= G.TYPES[selB.t].up.cost].join('|');
+    var msi = G.siloInfo(S, A.me);
+    var sig = [msi.n, msi.ready, Math.ceil(msi.cd), P.credits >= G.MISSILE.cost, ids.length > 0, canDeploy, A.ui.pending, A.ui.boxMode, Math.ceil(P.strikeCd), P.credits >= st.cost, selB && selB.id, canUp, canUp && P.credits >= G.TYPES[selB.t].up.cost].join('|');
     if (sig === cmdSig) return; cmdSig = sig;
     var bar = $('cmdBar'); bar.innerHTML = '';
     function btn(label, on, fn, cls, ic, tip) {
@@ -690,6 +695,13 @@
       btn('Desmarcar', false, function () { A.ui.sel = {}; }, '', 'close');
     } else {
       btn('Exército', false, function () { A.ui.sel = {}; S.ents.forEach(function (e) { var r = G.TYPES[e.t].role; if (e.o === A.me && e.hp > 0 && !G.TYPES[e.t].building && r !== 'ext' && r !== 'tower') A.ui.sel[e.id] = 1; }); }, '', 'army', 'Seleciona todas as tropas de combate');
+    }
+    if (msi.n) {
+      var mName = G.FACTIONS[P.f].kind === 'alien' ? 'Esporo' : 'Míssil';
+      btn(msi.ready ? mName + ' · ' + G.MISSILE.cost + (msi.n > 1 ? ' (' + msi.ready + ')' : '') : mName + ' (' + Math.ceil(msi.cd) + 's)', A.ui.pending === 'missile', function () {
+        if (!msi.ready || P.credits < G.MISSILE.cost) { toast(!msi.ready ? 'Recarregando.' : 'Energia insuficiente.'); return; }
+        A.ui.pending = A.ui.pending === 'missile' ? null : 'missile'; if (A.ui.pending) toast('Toque em qualquer lugar do mapa (ou no minimapa) para lançar.');
+      }, 'up', 'target', 'Lança um míssil no ponto que você tocar');
     }
     var stLabel = P.strikeCd > 0 ? st.name + ' (' + Math.ceil(P.strikeCd) + 's)' : st.name + ' · ' + st.cost;
     btn(stLabel, A.ui.pending === 'strike', function () { if (P.strikeCd > 0 || P.credits < st.cost) { toast(P.strikeCd > 0 ? 'Recarregando.' : 'Créditos insuficientes.'); return; } A.ui.pending = A.ui.pending === 'strike' ? null : 'strike'; if (A.ui.pending) toast('Toque no alvo do ataque.'); }, P.strikeCd > 0 || P.credits < st.cost ? 'off' : '', 'strike', 'Ataque especial em área (B)');
@@ -754,6 +766,7 @@
     if (A.ui.pending === 'amove') info = 'Toque no destino: as unidades atacam o que encontrarem.';
     if (A.ui.pending === 'patrol') info = 'Toque no ponto de patrulha.';
     if (A.ui.pending === 'strike') info = 'Toque no alvo do ataque especial.';
+    if (A.ui.pending === 'missile') info = 'Toque no alvo do míssil.';
     if (A.ui.pending && A.ui.pending.indexOf('place:') === 0) { var PT = G.TYPES[A.ui.pending.slice(6)]; info = PT.wall ? (A.ui.wallStart ? 'Agora toque onde a muralha termina.' : 'Muralha: toque onde ela começa (Esc ou o botão de novo para sair).') : 'Toque no chão perto da base para construir ' + PT.name + '.'; }
     $('selinfo').textContent = A.ui.pending ? info : (ids.length > 1 ? info : '');
     selCard(S, ids);
@@ -861,7 +874,7 @@
       leaveGame(); LOB.slots.forEach(function (s, i) { if (s.k === 'human' && !G.Net.online(s.gid)) LOB.slots[i] = { k: 'open' }; });
       panel('pOnline', 1); showRoom(); return;
     }
-    panel('end', 0); var c = A.cfg; startSolo({ factions: c.factions, mission: c.missionIdx, diff: c.diff, biome: c.biome }); };
+    panel('end', 0); var c = A.cfg; startSolo({ factions: c.factions, mission: c.missionIdx, diff: c.diff, biome: c.biome, size: c.size }); };
   $('endNext').onclick = function () { panel('end', 0); var c = A.cfg; startSolo({ factions: c.factions, mission: c.missionIdx + 1 }); };
   $('pause').onclick = function () {
     if (A.mode === 'solo') A.paused = true;

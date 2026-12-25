@@ -9,6 +9,19 @@ G.Net = {
 
   available: function () { return typeof window.Peer === 'function'; },
 
+  // servidor de retransmissão (TURN): sem ele, celulares em 4G/5G ou redes fechadas não conseguem se ligar direto.
+  // A chave fica em js/turn-config.js (G.TURN = { app: 'nome', key: 'chave' } da conta gratuita da Metered).
+  loadTurn: function () {
+    var self = this, T = G.TURN; if (self._turn || !T) return;
+    self._turn = 1;
+    if (T.servers) { self.ICE.iceServers = self.ICE.iceServers.concat(T.servers); return; }
+    if (!T.app || !T.key) return;
+    fetch('https://' + T.app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(T.key)).then(function (r) { return r.json(); }).then(function (list) {
+      if (Array.isArray(list) && list.length) self.ICE.iceServers = self.ICE.iceServers.concat(list);
+    }).catch(function () { });
+  },
+  hasTurn: function () { return this.ICE.iceServers.some(function (s) { return /^turns?:/.test([].concat(s.urls)[0] || ''); }); },
+
   newCode: function () {
     var a = 'abcdefghjkmnpqrstuvwxyz23456789', s = '';
     for (var i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)];
@@ -22,7 +35,7 @@ G.Net = {
   // convidado  h: { status(s), open(again), msg(obj), drop(), close(reason) }
   // A partida não termina quando a conexão cai: o anfitrião pausa e espera, o convidado tenta voltar sozinho.
   host: function (h) {
-    var self = this; self.role = 'host'; self.code = self.code || self.newCode(); self.h = h; self.everOpen = false;
+    var self = this; self.role = 'host'; self.code = self.code || self.newCode(); self.h = h; self.everOpen = false; self.loadTurn();
     self.conns = {}; self.seen = self.seen || {};
     self.peer = new Peer(self.PREFIX + self.code, { config: self.ICE, debug: 0 }); G.Talk.attach(self.peer);
     self.peer.on('open', function () { self.everOpen = true; h.status('waiting'); });
@@ -33,7 +46,17 @@ G.Net = {
       if (!self.everOpen) h.close(G.Net.errText(err));
     });
     self.peer.on('disconnected', function () { self.retryPeer(); });
-    self.startBeat();
+    self.startBeat(); self.watchFocus();
+  },
+  // celular: quando o anfitrião sai para o WhatsApp a aba congela e cai do servidor de salas; ao voltar, reabre a sala com o mesmo código
+  watchFocus: function () {
+    var self = this; if (self._wf) return; self._wf = 1;
+    var fix = function () {
+      if (document.hidden || self.role !== 'host' || !self.peer) return;
+      if (self.peer.destroyed) { var h = self.h; self.peer = null; self.host(h); return; }
+      if (self.peer.disconnected) try { self.peer.reconnect(); } catch (e) { }
+    };
+    document.addEventListener('visibilitychange', fix); addEventListener('online', fix); addEventListener('focus', fix);
   },
 
   bindHost: function (c) {
@@ -78,13 +101,17 @@ G.Net = {
   },
 
   join: function (code, h, name) {
-    var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0; self.name = name || '';
+    var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0; self.seek = 0; self.name = name || ''; self.loadTurn();
     try { sessionStorage.setItem('fr-room', code); } catch (e) { }
     self.peer = new Peer({ config: self.ICE, debug: 0 }); G.Talk.attach(self.peer);
     self.peer.on('open', function () { h.status('connecting'); self.dial(); });
     self.peer.on('disconnected', function () { self.retryPeer(); });
     self.peer.on('error', function (err) {
       if (err.type === 'peer-unavailable' && self.everOpen) { self.redial(); return; } // anfitrião sumiu por um instante
+      if (err.type === 'peer-unavailable') { // sala ainda não apareceu (anfitrião saiu da tela para mandar o link): continua procurando
+        if (!self.seek) self.seek = Date.now() + 60000;
+        if (Date.now() < self.seek) { h.status('seeking'); clearTimeout(self._sk); self._sk = setTimeout(function () { if (self.role === 'guest' && !self.everOpen) self.dial(); }, 3000); return; }
+      }
       if (!self.everOpen) { h.close(G.Net.errText(err)); return; }
       self.retryPeer(); self.redial();
     });
@@ -99,7 +126,8 @@ G.Net = {
     setTimeout(function () {
       if (self.conn !== mine || mine.open) return;
       try { mine.close(); } catch (e) { }
-      if (!self.everOpen) self.h.close('Não foi possível conectar ao anfitrião. Confira se ele ainda está com a sala aberta.');
+      if (!self.everOpen) self.h.close(self.hasTurn() ? 'Não foi possível conectar ao anfitrião. Confira se ele ainda está com a sala aberta.'
+        : 'A sala existe, mas a rede bloqueou a ligação entre vocês (comum em 4G/5G). Tentem os dois no Wi-Fi, ou peça ao dono do jogo para ativar o servidor de retransmissão.');
       else self.redial();
     }, 15000);
   },
@@ -209,8 +237,9 @@ G.packState = function (S, forP, full) {
   var msgs = S.msgs.slice(S.netMsgIdx[forP] || 0).filter(function (m) { return m.p === forP || m.p === -1; }).map(function (m) { return m.text; });
   S.netMsgIdx[forP] = S.msgs.length;
   var out = { k: 's', tm: Math.round(S.time * 100) / 100, w: S.winner, e: e, fx: fx, m: msgs,
-    me: { cr: Math.floor(P.credits), qc: P.qc, qp: P.qp, cap: P.cap, pc: P.popCap, sh: Math.max(0, Math.round((P.shield || 0) - S.time)), rv: Math.max(0, Math.round((P.reveal || 0) - S.time)), sc: Math.round(P.strikeCd), inc: P.rate || 0, lv: [(P.lvl && P.lvl.wpn) || 0, (P.lvl && P.lvl.arm) || 0], rs: [Math.round(((P.res && P.res.wpn) || 0) * 100) / 100, Math.round(((P.res && P.res.arm) || 0) * 100) / 100] },
+    me: { cr: Math.floor(P.credits), qc: P.qc, qp: P.qp, cap: P.cap, pc: P.popCap, sh: Math.max(0, Math.round((P.shield || 0) - S.time)), rv: Math.max(0, Math.round((P.reveal || 0) - S.time)), sc: Math.round(P.strikeCd), inc: P.rate || 0, lv: G.RES_KEYS.map(function (k) { return (P.lvl && P.lvl[k]) || 0; }), rs: G.RES_KEYS.map(function (k) { return Math.round(((P.res && P.res[k]) || 0) * 100) / 100; }) },
     st: S.players.map(function (q) { return [q.lost, q.killed, q.out ? 1 : 0]; }) };
+  var msi = G.siloInfo(S, forP); out.me.ms = [msi.n, msi.ready, Math.ceil(msi.cd)];
   out.r = (S.relics || []).map(function (r) { return [r.id, G.RELIC_KEYS.indexOf(r.k), Math.round(r.x), Math.round(r.y)]; });
   if (full) out.v = S.map.vents.map(function (v) { return [v.id, v.tx, v.ty, v.by]; });
   return out;
@@ -218,7 +247,7 @@ G.packState = function (S, forP, full) {
 
 // O convidado monta um "estado espelho" com a mesma forma do estado real, para reaproveitar o desenho.
 G.newMirror = function (init) {
-  var np = init.factions.length, map = G.makeMap(init.seed, init.biome, np);
+  var np = init.factions.length, map = G.makeMap(init.seed, init.biome, np, init.size);
   var C = { map: map, ents: [], byId: {}, players: [], fx: [], time: 0, winner: -1, msgs: [], vis: [], spot: [], explored: [], mirror: true, shells: [], strikes: [],
     team: init.teams ? init.teams.slice() : init.factions.map(function (f, i) { return i; }) };
   for (var p = 0; p < np; p++) {
@@ -241,8 +270,8 @@ G.applyState = function (C, s, me) {
   C.ents = C.ents.filter(function (e) { if (!seen[e.id]) { delete C.byId[e.id]; return false; } return true; });
   for (var f = 0; f < s.fx.length; f++) { var fx = s.fx[f]; fx.age = 0; C.fx.push(fx); }
   var P = C.players[me]; P.credits = s.me.cr; P.qc = s.me.qc; P.qp = s.me.qp; P.cap = s.me.cap; P.popCap = s.me.pc; P.shield = s.me.sh ? s.tm + s.me.sh : 0; P.reveal = s.me.rv ? s.tm + s.me.rv : 0;
-  C.relics = (s.r || []).map(function (r) { return { id: r[0], k: G.RELIC_KEYS[r[1]], x: r[2], y: r[3] }; }); P.strikeCd = s.me.sc; P.rate = s.me.inc;
-  if (s.me.lv) { P.lvl = { wpn: s.me.lv[0], arm: s.me.lv[1] }; P.res = { wpn: s.me.rs[0], arm: s.me.rs[1] }; }
+  C.relics = (s.r || []).map(function (r) { return { id: r[0], k: G.RELIC_KEYS[r[1]], x: r[2], y: r[3] }; }); P.strikeCd = s.me.sc; P.rate = s.me.inc; if (s.me.ms) P.ms = { n: s.me.ms[0], ready: s.me.ms[1], cd: s.me.ms[2] };
+  if (s.me.lv) { P.lvl = {}; P.res = {}; G.RES_KEYS.forEach(function (k, i) { P.lvl[k] = s.me.lv[i] || 0; P.res[k] = (s.me.rs && s.me.rs[i]) || 0; }); }
   for (var q = 0; q < s.st.length && q < C.players.length; q++) { C.players[q].lost = s.st[q][0]; C.players[q].killed = s.st[q][1]; C.players[q].out = !!s.st[q][2]; }
   // muralhas também bloqueiam no espelho (para a prévia de construção)
   var sol = C.map.solid, wa = C.map.wallAt;

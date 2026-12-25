@@ -39,9 +39,22 @@ G.aiThink = function (S, p, dt) {
   else if (ready(mods.fact).length && !lvOk(mods.fact) && S.time > 150) { G.issue(S, p, { c: 'upgrade', id: ready(mods.fact)[0].id }); busy = true; }
   else if (mods.barr.length < 2 && S.time > 320 && pl.credits > 450) busy = place('barr') || true;
   else if (mods.fact.length < 2 && S.time > 420 && pl.credits > 550) busy = place('fact') || true;
+  else if (lv.strike && !mine.some(function (m) { return G.TYPES[m.t].role === 'silo'; }) && S.time > 300 && pl.credits > 600) busy = place('silo') || true;
+
+  // ----- míssil: mira no maior grupo de inimigos à vista -----
+  var msA = G.siloInfo(S, p);
+  if (msA.ready && pl.credits > G.MISSILE.cost + 120) {
+    var bestT = null, bestN = 2;
+    for (var mi = 0; mi < ents.length; mi++) {
+      var me1 = ents[mi]; if (!G.foe(S, me1.o, p) || me1.hp <= 0 || G.TYPES[me1.t].air || G.TYPES[me1.t].wall || !G.seenBy(S, p, me1)) continue;
+      var cnt = 0; for (var mj = 0; mj < ents.length; mj++) { var me2 = ents[mj]; if (me2.o === me1.o && me2.hp > 0 && Math.hypot(me2.x - me1.x, me2.y - me1.y) < G.MISSILE.splash) cnt += G.TYPES[me2.t].building ? 2 : 1; }
+      if (cnt > bestN) { bestN = cnt; bestT = me1; }
+    }
+    if (bestT) G.issue(S, p, { c: 'missile', x: bestT.x, y: bestT.y });
+  }
 
   // ----- pesquisas: armas e blindagem (o fácil só o primeiro nível) -----
-  if (S.time > 150 && !(pl.res && (pl.res.wpn || pl.res.arm))) {
+  if (S.time > 150 && !(pl.res && G.RES_KEYS.some(function (k) { return pl.res[k]; }))) {
     var capR = lv.strike ? 3 : 1, rks = G.RES_KEYS.slice().sort(function (x1, x2) { return ((pl.lvl && pl.lvl[x1]) || 0) - ((pl.lvl && pl.lvl[x2]) || 0); });
     for (var ri = 0; ri < rks.length; ri++) { var curR = (pl.lvl && pl.lvl[rks[ri]]) || 0; if (curR < capR && !G.resBlock(S, p, rks[ri]) && pl.credits > G.RES[rks[ri]].cost[curR] + 60) { G.issue(S, p, { c: 'research', k: rks[ri] }); break; } }
   }

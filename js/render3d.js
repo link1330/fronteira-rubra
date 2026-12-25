@@ -88,6 +88,12 @@ G.whenThree = function (cb) {
     cinza: { sand: '#5a5652', sand2: '#45423f', dust: '#77706a', grey: '#3e3d3e', wall: '#2e2c2c', wall2: '#5e5a58', wall3: '#45413f', top: '#4a4744', deep: '#1e1c1c', wet: '#333',
       rock: '#3a3838', rock2: '#4a4644', bush: ['#2a2826', '#4a4038'], outer: '#050505', mini: ['#262424', '#5a5652', '#55514d', '#2d6f8a'], bushes: 0.8 }
   };
+  PAL.gelo = { sand: '#c9d6e2', sand2: '#a9bccd', dust: '#e6eef5', grey: '#8597a8', wall: '#5d7187', wall2: '#9fb6cc', wall3: '#7890a8', top: '#dfe9f2', deep: '#3a5670', wet: '#4f7c9c',
+    rock: '#6f8398', rock2: '#93a8bc', bush: ['#9fb4c4', '#c6d6e2'], outer: '#02040a', mini: ['#56697c', '#c9d6e2', '#b8c8d6', '#7fd8ff'], bushes: 0.5, liquid: '#8fe3ff', liqE: [0.12, 0.32, 0.42], liqO: 0.78 };
+  PAL.lava = { sand: '#2c2422', sand2: '#1f1918', dust: '#4a3a32', grey: '#3a3030', wall: '#1a1414', wall2: '#4a2a22', wall3: '#2e1e1a', top: '#352a26', deep: '#4a1a08', wet: '#5a2208',
+    rock: '#241c1a', rock2: '#3a2a24', bush: ['#2a1e18', '#4a2a1a'], outer: '#050101', mini: ['#1a1212', '#2c2422', '#3a2e2a', '#ff6a1a'], bushes: 0.4, liquid: '#ff5a10', liqE: [0.9, 0.28, 0.04], liqO: 0.95 };
+  PAL.cristal = { sand: '#3b3156', sand2: '#2d2545', dust: '#5a4a7a', grey: '#463e5e', wall: '#2a2244', wall2: '#7a5ab8', wall3: '#4a3a7a', top: '#5a4a8a', deep: '#1a1430', wet: '#2a2050',
+    rock: '#5a3ea0', rock2: '#8a6ae0', bush: ['#6a4ac0', '#3dffc8'], outer: '#03020a', mini: ['#2a2244', '#3b3156', '#463e5e', '#b48aff'], bushes: 1.2 };
   function pal(map) { return PAL[map.biome] || PAL.marte; }
 
   // ---------------- terreno ----------------
@@ -167,7 +173,8 @@ G.whenThree = function (cb) {
     // chão escuro fora do mapa
     if (map.solid.indexOf(2) >= 0) { // água do rio
       var wg = new T3.PlaneGeometry(N, N, 1, 1); wg.rotateX(-Math.PI / 2); wg.translate(N / 2, -0.36, N / 2);
-      R.water = new T3.Mesh(wg, fogPatch(new T3.MeshStandardMaterial({ color: '#2b6f8f', roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.85, emissive: '#0a2a3a' })));
+      var LP = pal(map); R.liqE = LP.liqE || [0.04, 0.12, 0.18];
+      R.water = new T3.Mesh(wg, fogPatch(new T3.MeshStandardMaterial({ color: LP.liquid || '#2b6f8f', roughness: 0.12, metalness: 0.2, transparent: true, opacity: LP.liqO || 0.85, emissive: '#0a2a3a' })));
       R.water.receiveShadow = true; scene.add(R.water);
     } else R.water = null;
     var sp = tex.space.clone(); sp.needsUpdate = true; sp.repeat.set(5, 5);
@@ -222,7 +229,7 @@ G.whenThree = function (cb) {
       parts.forEach(function (g) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; });
       var bg = new T3.BufferGeometry(); bg.setAttribute('position', new T3.BufferAttribute(pos, 3)); bg.setAttribute('normal', new T3.BufferAttribute(nor, 3)); return bg;
     })();
-    var nB = Math.round((lite ? 120 : 320) * pal(map).bushes), bushes = new T3.InstancedMesh(bushGeo, fogPatch(new T3.MeshStandardMaterial({ roughness: 1 })), nB), pb = 0;
+    var nB = Math.round((lite ? 120 : 320) * pal(map).bushes * Math.min(2.6, N * N / 4096)), bushes = new T3.InstancedMesh(bushGeo, fogPatch(new T3.MeshStandardMaterial({ roughness: 1 })), nB), pb = 0;
     for (var j = 0; j < nB * 3 && pb < nB; j++) {
       var bx = 1 + r() * (N - 2), by = 1 + r() * (N - 2);
       if (map.solid[Math.floor(by) * N + Math.floor(bx)]) continue;
@@ -402,6 +409,7 @@ G.whenThree = function (cb) {
     return g;
   }
 
+  R.objOf = function (id) { return objs.get(id); }; // para testes
   function syncEnts(S, me, ui, t, dt) {
     var seen = new Set(), sel = ui.sel || {};
     for (var i = 0; i < S.ents.length; i++) {
@@ -443,7 +451,7 @@ G.whenThree = function (cb) {
       }
       if (T.air) o.rotation.z = 0;
       // flash ao ser atingido
-      var vs = (T.building ? (T.role === 'hq' ? 1 : 1.05) : 1.15) * (e.hit > 0 ? 1.06 : 1);
+      var vs = (T.building ? (T.role === 'hq' ? 1 : 1.05) : 1.15) * (e.hit > 0 ? 1.06 : 1) * ((models[e.t] && models[e.t].scale) || 1);
       u.inner.scale.setScalar(vs);
       if (bp < 1 && bp >= pf) u.inner.scale.y = vs * (0.35 + 0.65 * (bp - pf) / (1 - pf));
       // seleção e vida
@@ -513,12 +521,15 @@ G.whenThree = function (cb) {
       case 'shell': {
         var alien = (G.FACTIONS[fx.f] || {}).kind === 'alien';
         var ball = new T3.Mesh(R.geoBall, new T3.MeshBasicMaterial({ color: alien ? '#b8ff6a' : '#fff1c8', toneMapped: false }));
-        ball.scale.setScalar(alien ? 0.09 : 0.06); o.add(ball);
-        var gl = sprite(alien ? '#7dff6a' : '#ffbf6a', true); gl.scale.setScalar(0.6); o.add(gl);
+        ball.scale.setScalar((alien ? 0.09 : 0.06) * (fx.big ? 2.6 : 1)); o.add(ball);
+        var gl = sprite(alien ? '#7dff6a' : '#ffbf6a', true); gl.scale.setScalar(fx.big ? 1.6 : 0.6); o.add(gl);
+        var trail = [];
+        if (fx.big) for (var ti = 0; ti < 10; ti++) { var tr = sprite(alien ? '#6aff8a' : '#ffcf8a', true); tr.scale.setScalar(0.9 - ti * 0.07); o.add(tr); trail.push(tr); }
+        var arc = fx.big ? 9 : 2.6;
         u.upd = function (k) {
-          var x = fx.x1 + (fx.x2 - fx.x1) * k, y = fx.y1 + (fx.y2 - fx.y1) * k;
-          var h = R.h(x, y) + 0.4 + Math.sin(k * Math.PI) * 2.6;
-          ball.position.set(x * K, h, y * K); gl.position.copy(ball.position);
+          function at(kk, v) { var x = fx.x1 + (fx.x2 - fx.x1) * kk, y = fx.y1 + (fx.y2 - fx.y1) * kk; v.set(x * K, R.h(x, y) + 0.4 + Math.sin(kk * Math.PI) * arc, y * K); }
+          at(k, ball.position); gl.position.copy(ball.position);
+          for (var j = 0; j < trail.length; j++) { at(Math.max(0, k - (j + 1) * 0.012), trail[j].position); trail[j].material.opacity = 0.55 * (1 - j / trail.length); }
         };
         break;
       }
@@ -652,6 +663,7 @@ G.whenThree = function (cb) {
         beam.position.y = 3.6; o.add(beam);
         o.userData = { core: core, halo: halo, lreq: { c: new T3.Color(col), i: 1.5, d: 4, p: new T3.Vector3(), prio: 0 } };
         o.position.set(r.x * K, R.h(r.x, r.y), r.y * K);
+        if (r.k === 'colosso') { o.scale.setScalar(1.9); o.userData.lreq.i = 3; o.userData.lreq.d = 7; }
         scene.add(o); relicObjs.set(r.id, o);
       }
       o.visible = !!ex[Math.floor(r.y / G.TILE) * N + Math.floor(r.x / G.TILE)];
@@ -762,7 +774,7 @@ G.whenThree = function (cb) {
     syncEnts(S, me, ui, performance.now() / 1000, dt);
     syncFx(S, me, performance.now() / 1000);
     syncMotes(performance.now() / 1000);
-    if (R.water) R.water.material.emissive.setRGB(0.04, 0.12 + 0.03 * Math.sin(performance.now() / 700), 0.18);
+    if (R.water) { var lw = 1 + 0.25 * Math.sin(performance.now() / 700), le = R.liqE; R.water.material.emissive.setRGB(le[0] * lw, le[1] * lw, le[2] * lw); }
     syncPings(ui);
     syncRelics(S, me, performance.now() / 1000);
     syncGhost(ui);

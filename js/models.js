@@ -234,6 +234,43 @@ G.buildModels = function (THREE) {
     l.sph(0.012 * k, NY.glow, [0.045 * k, -0.2 * k, 0.03 * k], null, true, 6);
     return done(l);
   }
+  // Glândula Balística: bolsa orgânica pulsante sobre raízes, com boca voltada para o céu
+  (function () {
+    var b = new Part();
+    b.cyl(0.46, 0.5, 0.08, NY.shell, [0, 0.04, 0], null, 18);
+    for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; b.cap(0.04, 0.3, NY.shell2, [Math.cos(a) * 0.36, 0.1, Math.sin(a) * 0.36], [Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2]); }
+    b.sph(0.3, NY.shell2, [0, 0.38, 0], [1, 1.15, 1], false, 20);
+    b.cone(0.16, 0.3, NY.shell, [0, 0.74, 0], null, 14);
+    b.torus(0.1, 0.03, NY.bone, [0, 0.86, 0], [H, 0, 0]);
+    for (var j = 0; j < 5; j++) { var a2 = j / 5 * Math.PI * 2; b.cone(0.03, 0.16, NY.bone, [Math.cos(a2) * 0.26, 0.5, Math.sin(a2) * 0.26], [Math.sin(a2) * 0.8, 0, -Math.cos(a2) * 0.8], 6); }
+    var c = new Part(); c.sph(0.12, NY.glow2, [0, 0, 0], null, true, 12); for (var k = 0; k < 3; k++) c.box(0.02, 0.36, 0.02, NY.glow, [Math.cos(k * 2.1) * 0.29, -0.05, Math.sin(k * 2.1) * 0.29], null, true);
+    M.nyx_silo = { main: done(b), parts: { core: { geo: done(c), pivot: [0, 0.42, 0], pulse: 1 } } };
+  })();
+  // Leviatã (monstro gigante da relíquia): corpo musculoso couraçado, chifres, garras e boca de plasma
+  (function () {
+    var b = new Part();
+    b.cap(0.09, 0.08, NY.shell, [0, 0.38, 0], [H, 0, 0]);
+    b.cap(0.12, 0.17, NY.skin, [0.03, 0.56, 0], [0, 0, -0.35], [1, 1, 0.95]);
+    b.box(0.12, 0.24, 0.24, NY.shell2, [0.11, 0.57, 0], [0, 0, -0.35]);
+    b.box(0.015, 0.2, 0.03, NY.glow, [0.17, 0.57, 0], [0, 0, -0.35], true);
+    b.box(0.13, 0.2, 0.2, NY.shell, [-0.07, 0.62, 0], [0, 0, -0.35]);
+    for (var i = 0; i < 5; i++) b.cone(0.03, 0.14, NY.bone, [-0.13 + i * 0.03, 0.56 + i * 0.05, 0], [0, 0, 1.0], 6);
+    for (var j = 0; j < 4; j++) b.sph(0.022, NY.glow2, [-0.12 + j * 0.035, 0.6 + j * 0.05, 0.06], null, true, 6);
+    b.sph(0.08, NY.shell2, [0.17, 0.72, 0], [1.3, 0.85, 1.05]);
+    [-1, 1].forEach(function (z) {
+      b.cone(0.03, 0.2, NY.bone, [0.12, 0.82, z * 0.07], [z * 0.6, 0, 0.5], 6);
+      b.sph(0.02, NY.glow, [0.25, 0.75, z * 0.04], [1.4, 0.7, 1], true, 6);
+      b.cone(0.016, 0.09, NY.bone, [0.26, 0.66, z * 0.035], [0, 0, -H - 0.4], 5);
+      b.sph(0.09, NY.shell2, [0.04, 0.72, z * 0.17], [1.2, 0.85, 1]);
+      b.cone(0.025, 0.16, NY.bone, [0.02, 0.81, z * 0.21], [z * 0.6, 0, 0.3], 6);
+      b.cap(0.045, 0.13, NY.skin, [0.1, 0.6, z * 0.2], [z * 0.1, 0, -0.7]);
+      b.cap(0.055, 0.12, NY.shell2, [0.2, 0.49, z * 0.21], [0, 0, -0.3]);
+      for (var c = -1; c <= 1; c++) b.cone(0.014, 0.11, NY.bone, [0.26, 0.42, z * 0.21 + c * 0.025], [0, 0, -H - 0.6], 5);
+    });
+    b.sph(0.03, NY.glow2, [0.26, 0.7, 0], null, true, 8);
+    b.cone(0.05, 0.3, NY.shell, [-0.2, 0.36, 0], [0, 0, H + 0.8], 6);
+    M.nyx_titan = { scale: 1.85, main: done(b), parts: { legL: { geo: nyxLeg(1.25, NY.shell2), pivot: [0, 0.38, 0.1] }, legR: { geo: nyxLeg(1.25, NY.shell2), pivot: [0, 0.38, -0.1] } } };
+  })();
   // Caçador (soldado humanoide)
   (function () {
     var b = new Part();
@@ -387,6 +424,23 @@ G.buildModels = function (THREE) {
     b.box(r * 2.16, 0.03, 0.06, AU.warm, [0, 0.065, -r * 1.05], null, true);
     for (var i = -1; i <= 1; i += 2) for (var j = -1; j <= 1; j += 2) b.box(0.08, 0.05, 0.08, AU.dark, [i * r * 0.95, 0.07, j * r * 0.95]);
   }
+  // Silo de Mísseis: plataforma blindada com dois tubos de lançamento e míssil com ponta acesa
+  (function () {
+    var b = new Part(); auPad(b, 0.5);
+    b.box(0.62, 0.22, 0.56, AU.armor2, [0, 0.16, 0]);
+    b.box(0.66, 0.04, 0.6, AU.dark, [0, 0.28, 0]);
+    [-1, 1].forEach(function (z) {
+      b.cyl(0.13, 0.14, 0.5, AU.armor, [-0.06, 0.52, z * 0.15], null, 16);
+      b.cyl(0.14, 0.14, 0.04, AU.dark, [-0.06, 0.78, z * 0.15], null, 16);
+      b.cone(0.09, 0.2, AU.white, [-0.06, 0.88, z * 0.15], null, 14);
+      b.cone(0.05, 0.08, AU.red, [-0.06, 0.98, z * 0.15], null, 10, true);
+      b.torus(0.14, 0.012, AU.glow, [-0.06, 0.6, z * 0.15], [H, 0, 0], true);
+    });
+    b.box(0.16, 0.18, 0.16, AU.dark, [0.24, 0.38, 0]);
+    b.box(0.02, 0.06, 0.12, AU.warm, [0.325, 0.4, 0], null, true);
+    for (var i = 0; i < 4; i++) b.box(0.6, 0.02, 0.02, AU.haz, [0, 0.29, -0.27 + i * 0.18]);
+    M.aur_silo = { main: done(b), parts: {} };
+  })();
   // Usina de Energia
   (function () {
     var b = new Part(); auPad(b, 0.5);
@@ -432,6 +486,31 @@ G.buildModels = function (THREE) {
     var arm = new Part(); arm.box(0.42, 0.05, 0.05, AU.warm, [0.2, 0, 0]); arm.box(0.06, 0.12, 0.06, AU.dark, [0.4, -0.05, 0]);
     var up = new Part(); up.box(0.35, 0.22, 0.35, AU.armor, [0, 0.11, 0]); up.cyl(0.06, 0.06, 0.25, AU.dark, [0, 0.34, 0], null, 8); up.sph(0.05, AU.glow, [0, 0.5, 0], null, true, 8);
     M.aur_fact = { main: done(b), parts: { arm: { geo: done(arm), pivot: [-0.1, 0.65, -0.2], spin: 0.6 }, lv2: { geo: done(up), pivot: [0.15, 0.61, -0.2], lv2: true } } };
+  })();
+  // Colosso Titã (robô gigante da relíquia): couraça branca, núcleo de éter no peito, canhões nos ombros e metralhadoras nos braços
+  (function () {
+    var b = new Part();
+    b.box(0.26, 0.12, 0.3, AU.dark, [0, 0.5, 0]);
+    b.box(0.3, 0.3, 0.42, AU.armor, [0.01, 0.72, 0]);
+    b.box(0.08, 0.22, 0.3, AU.armor2, [-0.14, 0.74, 0]);
+    for (var i = 0; i < 3; i++) b.box(0.02, 0.03, 0.26, AU.glow, [-0.185, 0.66 + i * 0.07, 0], null, true);
+    b.sph(0.065, AU.glow, [0.16, 0.74, 0], [0.6, 1, 1], true, 12);
+    b.torus(0.075, 0.012, AU.warm, [0.165, 0.74, 0], [0, H, 0], true);
+    b.box(0.12, 0.1, 0.12, AU.armor, [0.04, 0.93, 0]);
+    b.box(0.03, 0.025, 0.1, AU.red, [0.105, 0.94, 0], null, true);
+    b.box(0.06, 0.02, 0.02, AU.mid, [0.0, 1.0, 0.05]);
+    [-1, 1].forEach(function (s) {
+      b.sph(0.1, AU.armor2, [0.0, 0.86, s * 0.27], [1.1, 0.8, 1]);
+      b.box(0.2, 0.09, 0.09, AU.dark, [-0.02, 0.95, s * 0.28]);
+      b.cyl(0.03, 0.03, 0.2, AU.black, [0.17, 0.95, s * 0.28], [0, 0, -H], 10);
+      b.box(0.02, 0.04, 0.04, AU.warm, [0.27, 0.95, s * 0.28], null, true);
+      b.box(0.12, 0.26, 0.11, AU.armor, [0.04, 0.66, s * 0.3]);
+      b.box(0.1, 0.06, 0.12, AU.haz, [0.04, 0.78, s * 0.3]);
+      for (var g = 0; g < 3; g++) b.cyl(0.014, 0.014, 0.22, AU.black, [0.2, 0.55 + (g - 1) * 0.025, s * 0.3 + (g - 1) * 0.02], [0, 0, -H], 6);
+      b.box(0.02, 0.05, 0.08, AU.glow, [0.31, 0.55, s * 0.3], null, true);
+    });
+    function leg() { var l = new Part(); l.box(0.13, 0.2, 0.13, AU.armor2, [0, -0.1, 0]); l.sph(0.07, AU.mid, [0.01, -0.22, 0]); l.box(0.12, 0.2, 0.12, AU.armor, [0.03, -0.33, 0]); l.box(0.03, 0.12, 0.08, AU.glow, [0.1, -0.32, 0], null, true); l.box(0.26, 0.06, 0.18, AU.black, [0.05, -0.45, 0]); return done(l); }
+    M.aur_titan = { scale: 1.75, main: done(b), parts: { legL: { geo: leg(), pivot: [0, 0.46, 0.13] }, legR: { geo: leg(), pivot: [0, 0.46, -0.13] } } };
   })();
   // Robô Sentinela (andador de duas pernas com canhões nos braços)
   (function () {

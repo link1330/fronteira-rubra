@@ -313,6 +313,15 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         <button class="opt" data-map="marte"><b>Deserto</b></button>
         <button class="opt" data-map="verde"><b>Verde e rios</b></button>
         <button class="opt" data-map="cinza"><b>Cinzas</b></button>
+        <button class="opt" data-map="gelo"><b>Gelo</b></button>
+        <button class="opt" data-map="lava"><b>Vulcão</b></button>
+        <button class="opt" data-map="cristal"><b>Cristal</b></button>
+      </div>
+      <p style="margin-bottom:0">Tamanho do mapa</p>
+      <div class="row">
+        <button class="opt" data-msz="normal"><b>Normal</b></button>
+        <button class="opt sel" data-msz="grande"><b>Grande</b></button>
+        <button class="opt" data-msz="enorme"><b>Enorme</b></button>
       </div>
     </div>
     <div id="misList" class="mis"></div>
@@ -338,7 +347,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       <p class="mut lobhint">Toque em <b>Humanos</b> ou <b>Alienígenas</b> na sua linha para escolher seu lado. Dá para os dois serem do mesmo lado: cada jogador fica com uma cor diferente.</p>
       <div class="lobopts">
         <div class="seg"><button data-lm="ffa">Todos contra todos</button><button data-lm="2v2">2 contra 2</button></div>
-        <div class="seg"><button data-lb="rand">Mapa aleatório</button><button data-lb="marte">Deserto</button><button data-lb="verde">Rios</button><button data-lb="cinza">Cinzas</button></div>
+        <div class="seg"><button data-lb="rand">Mapa aleatório</button><button data-lb="marte">Deserto</button><button data-lb="verde">Rios</button><button data-lb="cinza">Cinzas</button><button data-lb="gelo">Gelo</button><button data-lb="lava">Vulcão</button><button data-lb="cristal">Cristal</button></div>
+        <div class="seg"><button data-ls="normal">Mapa normal</button><button data-ls="grande">Grande</button><button data-ls="enorme">Enorme</button></div>
       </div>
       <button class="fbtn micb lobmic" data-lbl="1" title="Todos da sala escutam você" hidden></button>
       <button class="go" id="lobStart">Começar partida</button>
@@ -430,7 +440,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <h3>Economia</h3>
     <ul><li>Fendas de éter brilham em laranja. Treine um <b>Extrator</b> (ou <b>Sifão</b>) no QG, leve até uma fenda e toque em <b>Instalar</b>: ele gera energia.</li><li>Novas fendas entram em erupção durante a partida.</li></ul>
     <h3>Base em módulos</h3>
-    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Na aba Módulos, toque em <b>Melhorar Quartel</b> ou <b>Melhorar Fábrica</b>: mais vagas de tropas, produção mais rápida e médicos, drones, tanques e artilharia.</li><li><b>Microfone</b> (online): toque no microfone na sala ou no topo da tela durante a partida; todos da sala escutam. Dá para os dois jogadores escolherem o mesmo lado: cada um fica com uma cor.</li><li><b>Armamento</b> e <b>Blindagem</b> (aba Módulos, 3 níveis cada): +20% de dano e -15% de dano recebido por nível para soldados, robôs e veículos. Exige um Quartel; o nível 3 exige Quartel ou Fábrica melhorado.</li><li><b>Muralha</b> (aba Módulos): toque onde ela começa e depois onde termina para erguer uma linha. Ela bloqueia o caminho dos inimigos, que precisam derrubá-la; suas tropas e as dos aliados passam por ela. Só dá para construir onde suas tropas enxergam.</li></ul>
+    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Na aba Módulos, toque em <b>Melhorar Quartel</b> ou <b>Melhorar Fábrica</b>: mais vagas de tropas, produção mais rápida e médicos, drones, tanques e artilharia.</li><li><b>Silo de Mísseis</b> / <b>Glândula Balística</b> (aba Módulos): selecione o botão <b>Míssil</b> e toque em qualquer lugar do mapa. Cada disparo custa 150 e o silo recarrega em 40 s.</li><li><b>Relíquia do Colosso</b>: aos 5 minutos aparece uma relíquia dourada no centro do mapa (só uma por partida). Quem chegar primeiro ganha um <b>Colosso Titã</b> (humanos) ou um <b>Leviatã</b> (alienígenas).</li><li><b>Artilharia</b> (aba Módulos, exige Fábrica): +25% de dano e de vida por nível para Obuseiros e Cuspidores.</li><li><b>Mapas</b>: Deserto, Rios, Cinzas, Gelo, Vulcão e Cristal, em tamanho Normal, Grande ou Enorme.</li><li><b>Microfone</b> (online): toque no microfone na sala ou no topo da tela durante a partida; todos da sala escutam. Dá para os dois jogadores escolherem o mesmo lado: cada um fica com uma cor.</li><li><b>Armamento</b> e <b>Blindagem</b> (aba Módulos, 3 níveis cada): +20% de dano e -15% de dano recebido por nível para soldados, robôs e veículos. Exige um Quartel; o nível 3 exige Quartel ou Fábrica melhorado.</li><li><b>Muralha</b> (aba Módulos): toque onde ela começa e depois onde termina para erguer uma linha. Ela bloqueia o caminho dos inimigos, que precisam derrubá-la; suas tropas e as dos aliados passam por ela. Só dá para construir onde suas tropas enxergam.</li></ul>
     <h3>Relíquias</h3>
     <ul><li>Relíquias antigas brilham pelo mapa. A primeira unidade que encostar ganha um poder: cura, escudo, energia, visão ou raios.</li><li><b>Minas</b> andam até o local, se enterram e ficam invisíveis. <b>Médicos</b> curam quem está perto.</li></ul>
     <h3>Celular</h3>
@@ -503,6 +513,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="js/ai.js"></script>
 <script src="js/models.js"></script>
 <script src="js/render3d.js"></script>
+<script src="js/turn-config.js"></script>
 <script src="js/net.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/audio.js"></script>
