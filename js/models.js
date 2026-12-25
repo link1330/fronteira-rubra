@@ -269,29 +269,41 @@ G.buildModels = function (THREE) {
     M.nyx_rast = { scale: 1.2, main: done(b), parts: { legL: { geo: nyxLeg(1, NY.shell2), pivot: [0, 0.37, 0.07] }, legR: { geo: nyxLeg(1, NY.shell2), pivot: [0, 0.37, -0.07] } } };
   })();
 
-  // Behemoth (gigante humanoide couraçado)
+  // Behemoth: tanque vivo. Casco de placas de obsidiana sobre seis patas grossas e um canhão de plasma orgânico nas costas
   (function () {
     var b = new Part();
-    b.cap(0.13, 0.08, NY.shell, [0, 0.56, 0], [H, 0, 0]);                                // quadril
-    b.sph(0.25, NY.skin, [0.06, 0.8, 0], [1, 0.95, 1.15], false, 18);                   // tronco maciço
-    b.sph(0.19, NY.shell, [-0.08, 0.92, 0], [1.0, 0.7, 1.0], false, 18);                // carapaça das costas
-    for (var pl = 0; pl < 3; pl++) { b.box(0.16, 0.03, 0.34 - pl * 0.06, NY.shell2, [-0.02 - pl * 0.1, 1.04 - pl * 0.05, 0], [0, 0, 0.3]); b.box(0.012, 0.012, 0.3 - pl * 0.06, NY.glow, [-0.02 - pl * 0.1, 1.06 - pl * 0.05, 0], [0, 0, 0.3], true); }
-    b.box(0.1, 0.26, 0.28, NY.shell2, [0.24, 0.78, 0], [0, 0, -0.25]);                   // placa do peito
-    b.box(0.015, 0.22, 0.03, NY.glow, [0.295, 0.78, 0], [0, 0, -0.25], true);
-    for (var i = 0; i < 4; i++) { b.cone(0.045, 0.22, NY.bone, [-0.16 - i * 0.02, 1.02 - i * 0.07, 0.08], [0.3, 0, 0.9], 6); b.cone(0.045, 0.22, NY.bone, [-0.16 - i * 0.02, 1.02 - i * 0.07, -0.08], [-0.3, 0, 0.9], 6); }
+    b.sph(0.42, NY.dark, [0, 0.3, 0], [1.25, 0.42, 0.95], false, 20);                       // ventre
+    b.sph(0.4, NY.shell, [-0.02, 0.4, 0], [1.3, 0.5, 1.0], false, 20);                      // casco principal
+    for (var i = 0; i < 4; i++) {                                                           // placas segmentadas
+      var x = 0.3 - i * 0.2;
+      b.box(0.16, 0.06, 0.66 - Math.abs(i - 1.5) * 0.06, NY.shell2, [x, 0.6 - Math.abs(i - 1.5) * 0.03, 0], [0, 0, -0.12]);
+      b.box(0.02, 0.025, 0.6 - Math.abs(i - 1.5) * 0.06, NY.glow, [x + 0.08, 0.6 - Math.abs(i - 1.5) * 0.03, 0], [0, 0, -0.12], true);
+    }
     [-1, 1].forEach(function (z) {
-      b.sph(0.13, NY.shell2, [0.12, 0.98, z * 0.27], [1.2, 0.85, 1]);                    // ombros
-      b.cone(0.04, 0.2, NY.bone, [0.08, 1.1, z * 0.32], [z * 0.6, 0, 0.3], 6);
-      b.cap(0.07, 0.16, NY.skin, [0.2, 0.8, z * 0.34], [0, 0, -0.5]);                    // braço
-      b.cap(0.085, 0.16, NY.shell2, [0.33, 0.58, z * 0.34], [0, 0, -0.25]);              // antebraço blindado
-      for (var c = -1; c <= 1; c++) b.cone(0.022, 0.16, NY.bone, [0.42, 0.44, z * 0.34 + c * 0.04], [0, 0, -2.7], 5); // garras
-      b.sph(0.025, NY.glow2, [0.38, 0.62, z * 0.4], null, true, 6);
-      b.box(0.012, 0.2, 0.012, NY.glow, [0.1, 0.8, z * 0.27], [0, 0, -0.2], true);       // veias
+      b.box(0.86, 0.12, 0.05, NY.shell2, [0, 0.36, z * 0.4], [z * 0.25, 0, 0]);             // saias blindadas
+      b.box(0.8, 0.02, 0.02, NY.glow2, [0, 0.3, z * 0.425], null, true);
+      for (var k = 0; k < 3; k++) b.cone(0.035, 0.18, NY.bone, [0.25 - k * 0.25, 0.48, z * 0.42], [z * 1.1, 0, 0], 6); // espinhos laterais
     });
-    b.sph(0.085, NY.skin, [0.32, 0.95, 0], [1.2, 0.9, 1]);                              // cabeça baixa
-    b.sph(0.07, NY.shell, [0.28, 1.0, 0], [1.4, 0.6, 1.2]);
-    [-1, 1].forEach(function (z) { b.sph(0.016, NY.glow, [0.41, 0.97, z * 0.035], null, true, 6); b.sph(0.012, NY.glow, [0.4, 1.0, z * 0.055], null, true, 6); b.cone(0.016, 0.09, NY.bone, [0.4, 0.9, z * 0.05], [0, 0, -H - 0.6], 5); });
-    M.nyx_behe = { main: done(b), parts: { legL: { geo: nyxLeg(1.55, NY.shell), pivot: [0, 0.58, 0.15] }, legR: { geo: nyxLeg(1.55, NY.shell), pivot: [0, 0.58, -0.15] } }, scale: 1.1 };
+    b.sph(0.17, NY.shell2, [0.52, 0.34, 0], [1.1, 0.75, 1.15], false, 16);                 // cabeça blindada
+    b.box(0.12, 0.08, 0.26, NY.shell, [0.6, 0.42, 0], [0, 0, -0.3]);
+    [-1, 1].forEach(function (z) {
+      b.cone(0.05, 0.34, NY.bone, [0.72, 0.28, z * 0.12], [z * 0.25, 0, -H - 0.15], 6);   // presas
+      b.sph(0.024, NY.glow, [0.64, 0.38, z * 0.07], null, true, 6); b.sph(0.018, NY.glow, [0.62, 0.42, z * 0.11], null, true, 6);
+    });
+    b.sph(0.12, NY.glow2, [-0.48, 0.36, 0], [0.6, 0.8, 1.2], true, 12);                    // bolsa de energia na traseira
+    var l = new Part();                                                                     // seis patas grossas
+    [0.3, 0, -0.3].forEach(function (x) { [-1, 1].forEach(function (s) {
+      l.cap(0.055, 0.2, NY.shell2, [x, -0.02, s * 0.46], [s * 1.0, 0, 0]);
+      l.cap(0.045, 0.16, NY.dark, [x + 0.02, -0.17, s * 0.6]);
+      l.cone(0.04, 0.08, NY.bone, [x + 0.02, -0.29, s * 0.6], [Math.PI, 0, 0], 6);
+    }); });
+    var t = new Part();                                                                     // torreta: canhão de plasma
+    t.sph(0.16, NY.shell2, [0, 0.04, 0], [1.2, 0.6, 1.1], false, 14);
+    t.cap(0.06, 0.42, NY.shell, [0.32, 0.08, 0], [0, 0, -H]);
+    for (var r = 0; r < 3; r++) t.torus(0.07, 0.014, NY.glow, [0.2 + r * 0.12, 0.08, 0], [0, H, 0], true);
+    t.sph(0.05, NY.glow2, [0.58, 0.08, 0], null, true, 10);
+    t.cone(0.03, 0.14, NY.bone, [-0.1, 0.16, 0.08], [0.4, 0, 0.6], 5); t.cone(0.03, 0.14, NY.bone, [-0.1, 0.16, -0.08], [-0.4, 0, 0.6], 5);
+    M.nyx_behe = { scale: 1.12, main: done(b), parts: { legs: { geo: done(l), pivot: [0, 0.3, 0], skitter: true }, turret: { geo: done(t), pivot: [0.02, 0.66, 0], aim: true } } };
   })();
 
   // Esporo Alado

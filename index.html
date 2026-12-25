@@ -122,6 +122,14 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .obj{pointer-events:auto;background:var(--pan);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
 .ib{pointer-events:auto;width:42px;height:42px;display:grid;place-items:center;background:var(--pan);border:1px solid var(--edge);border-radius:12px;color:var(--ink)}
 .ib .ico{width:20px;height:20px}
+.micb[hidden]{display:none!important}
+.micb.on{border-color:#3dffc8;color:#3dffc8;background:rgba(61,255,200,.12)}
+.micb.talk{box-shadow:0 0 0 3px rgba(61,255,200,.45)}
+.lobmic{background:var(--pan)!important;color:var(--ink)!important;border:1px solid var(--line)!important;display:flex;align-items:center;gap:8px;justify-content:center;width:100%;margin:10px 0 6px;padding:10px;border-radius:12px}
+.lobmic .ico{width:20px;height:20px}
+#voiceInd{pointer-events:none;display:flex;align-items:center;gap:5px;padding:6px 10px;border-radius:12px;background:rgba(61,255,200,.14);color:#9dffe6;font-size:12px;font-weight:700}
+#voiceInd[hidden]{display:none}
+#voiceInd .ico{width:16px;height:16px}
 #mini{top:calc(max(6px,env(safe-area-inset-top)) + 54px);border:1px solid var(--edge);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 #coach{left:max(8px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 54px);max-width:min(420px,calc(100vw - 160px));display:flex;align-items:flex-start;gap:8px;padding:9px 8px 9px 11px;background:linear-gradient(180deg,rgba(60,40,18,.94),rgba(30,20,10,.94));border:1px solid rgba(255,179,71,.5);border-radius:12px;font-size:14px;line-height:1.3;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:cin .35s ease-out}
 #coach .ci{color:var(--amber);margin-top:1px}
@@ -186,6 +194,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .slot .tm{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}.slot .tm.t0{background:rgba(79,214,255,.15);color:#8fe4ff}.slot .tm.t1{background:rgba(255,90,74,.15);color:#ff9d8f}
 .slot .fbtn{display:flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border-radius:9px;font-size:12.5px;font-weight:600}
 .slot .fbtn .ico{width:15px;height:15px}
+.lobhint{font-size:12px;margin:6px 2px 0}
 .slot .fbtn.fac.aurora{background:rgba(79,214,255,.14);color:#9fe8ff}.slot .fbtn.fac.nyx{background:rgba(180,107,255,.16);color:#d3b0ff}
 .slot .fbtn:disabled{opacity:.85;cursor:default}
 .slot .fbtn.x,.slot .fbtn.lv{padding:0 8px;background:rgba(255,255,255,.07);color:var(--ink)}
@@ -294,6 +303,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         <button class="opt" data-diff="facil"><b>Fácil</b></button>
         <button class="opt sel" data-diff="normal"><b>Normal</b></button>
         <button class="opt" data-diff="dificil"><b>Difícil</b></button>
+        <button class="opt" data-diff="brutal"><b>Brutal</b></button>
       </div>
     </div>
     <div id="mapRow">
@@ -325,10 +335,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         <a id="onWa" class="ghost" style="display:block;text-align:center;text-decoration:none;color:inherit" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
       </div>
       <div class="lobby" id="lobby"></div>
+      <p class="mut lobhint">Toque em <b>Humanos</b> ou <b>Alienígenas</b> na sua linha para escolher seu lado. Dá para os dois serem do mesmo lado: cada jogador fica com uma cor diferente.</p>
       <div class="lobopts">
         <div class="seg"><button data-lm="ffa">Todos contra todos</button><button data-lm="2v2">2 contra 2</button></div>
         <div class="seg"><button data-lb="rand">Mapa aleatório</button><button data-lb="marte">Deserto</button><button data-lb="verde">Rios</button><button data-lb="cinza">Cinzas</button></div>
       </div>
+      <button class="fbtn micb lobmic" data-lbl="1" title="Todos da sala escutam você" hidden></button>
       <button class="go" id="lobStart">Começar partida</button>
       <p class="mut" id="lobWait" hidden>Esperando o anfitrião começar a partida… Toque na sua facção para trocar.</p>
     </div>
@@ -418,7 +430,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <h3>Economia</h3>
     <ul><li>Fendas de éter brilham em laranja. Treine um <b>Extrator</b> (ou <b>Sifão</b>) no QG, leve até uma fenda e toque em <b>Instalar</b>: ele gera energia.</li><li>Novas fendas entram em erupção durante a partida.</li></ul>
     <h3>Base em módulos</h3>
-    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Na aba Módulos, toque em <b>Melhorar Quartel</b> ou <b>Melhorar Fábrica</b>: mais vagas de tropas, produção mais rápida e médicos, drones, tanques e artilharia.</li><li><b>Armamento</b> e <b>Blindagem</b> (aba Módulos, 3 níveis cada): +20% de dano e -15% de dano recebido por nível para soldados, robôs e veículos. Exige um Quartel; o nível 3 exige Quartel ou Fábrica melhorado.</li><li><b>Muralha</b> (aba Módulos): toque onde ela começa e depois onde termina para erguer uma linha. Ela bloqueia o caminho dos inimigos, que precisam derrubá-la; suas tropas e as dos aliados passam por ela. Só dá para construir onde suas tropas enxergam.</li></ul>
+    <ul><li>Toque em <b>MÓDULOS</b> na barra de baixo, escolha um módulo e toque no chão perto da base: ele desce do céu numa cápsula.</li><li><b>Quartel</b>: soldados. <b>Fábrica</b>: robôs, minas e torres. <b>Usina</b>: guarda mais energia e sustenta mais unidades.</li><li>Na aba Módulos, toque em <b>Melhorar Quartel</b> ou <b>Melhorar Fábrica</b>: mais vagas de tropas, produção mais rápida e médicos, drones, tanques e artilharia.</li><li><b>Microfone</b> (online): toque no microfone na sala ou no topo da tela durante a partida; todos da sala escutam. Dá para os dois jogadores escolherem o mesmo lado: cada um fica com uma cor.</li><li><b>Armamento</b> e <b>Blindagem</b> (aba Módulos, 3 níveis cada): +20% de dano e -15% de dano recebido por nível para soldados, robôs e veículos. Exige um Quartel; o nível 3 exige Quartel ou Fábrica melhorado.</li><li><b>Muralha</b> (aba Módulos): toque onde ela começa e depois onde termina para erguer uma linha. Ela bloqueia o caminho dos inimigos, que precisam derrubá-la; suas tropas e as dos aliados passam por ela. Só dá para construir onde suas tropas enxergam.</li></ul>
     <h3>Relíquias</h3>
     <ul><li>Relíquias antigas brilham pelo mapa. A primeira unidade que encostar ganha um poder: cura, escudo, energia, visão ou raios.</li><li><b>Minas</b> andam até o local, se enterram e ficam invisíveis. <b>Médicos</b> curam quem está perto.</li></ul>
     <h3>Celular</h3>
@@ -442,6 +454,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     </div>
     <span class="obj" id="hObj"></span>
     <span class="sp"></span>
+    <span id="voiceInd" hidden></span>
+    <button class="ib micb" id="micG" aria-label="Microfone" title="Microfone: todos da sala escutam" hidden></button>
     <button class="ib" id="mute" aria-label="Som"></button>
     <button class="ib" id="pause" aria-label="Menu"></button>
   </div>
@@ -490,6 +504,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="js/models.js"></script>
 <script src="js/render3d.js"></script>
 <script src="js/net.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/main.js"></script>
 <script src="js/firebase-config.js"></script>

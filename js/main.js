@@ -92,7 +92,7 @@
   }
   $('onBack').onclick = function () { G.Net.stop(); LOB = null; A.lobView = null; panel('pOnline', 0); if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 
-  var FNAME = { aurora: 'Aurora', nyx: 'Nyx' }, LVNAME = { facil: 'fácil', normal: 'normal', dificil: 'difícil' };
+  var FNAME = { aurora: 'Humanos', nyx: 'Alienígenas' }, LVNAME = { facil: 'fácil', normal: 'normal', dificil: 'difícil', brutal: 'brutal' };
   function lobPublic() { return LOB.slots.map(function (s) { return { k: s.k, name: s.name, f: s.f, lv: s.lv, hasUid: !!s.uid, on: s.k !== 'human' || G.Net.online(s.gid) }; }); }
   function syncLobby() {
     if (!LOB) return;
@@ -129,8 +129,8 @@
         row.appendChild(fb);
       }
       if (isHost && i > 0) {
-        if (s.k === 'open') { var add = document.createElement('button'); add.className = 'fbtn add'; add.innerHTML = G.ICON.cpu + '<span>Computador</span>'; add.onclick = function () { LOB.slots[i] = { k: 'ai', f: i % 2 ? (LOB.slots[0].f === 'aurora' ? 'nyx' : 'aurora') : LOB.slots[0].f, lv: 'normal', name: 'Computador' }; G.Snd.play('click'); syncLobby(); }; row.appendChild(add); }
-        if (s.k === 'ai') { var lvb = document.createElement('button'); lvb.className = 'fbtn lv'; lvb.textContent = LVNAME[s.lv || 'normal']; lvb.title = 'Trocar dificuldade'; lvb.onclick = function () { var o = ['facil', 'normal', 'dificil'], sl = LOB.slots[i]; sl.lv = o[(o.indexOf(sl.lv || 'normal') + 1) % 3]; syncLobby(); }; row.appendChild(lvb); }
+        if (s.k === 'open') { var add = document.createElement('button'); add.className = 'fbtn add'; add.innerHTML = G.ICON.cpu + '<span>Computador</span>'; add.onclick = function () { LOB.slots[i] = { k: 'ai', f: i % 2 ? (LOB.slots[0].f === 'aurora' ? 'nyx' : 'aurora') : LOB.slots[0].f, lv: 'dificil', name: 'Computador' }; G.Snd.play('click'); syncLobby(); }; row.appendChild(add); }
+        if (s.k === 'ai') { var lvb = document.createElement('button'); lvb.className = 'fbtn lv'; lvb.textContent = LVNAME[s.lv || 'normal']; lvb.title = 'Trocar dificuldade'; lvb.onclick = function () { var o = ['facil', 'normal', 'dificil', 'brutal'], sl = LOB.slots[i]; sl.lv = o[(o.indexOf(sl.lv || 'dificil') + 1) % 4]; syncLobby(); }; row.appendChild(lvb); }
         if (s.k === 'ai' || s.k === 'human') { var rm = document.createElement('button'); rm.className = 'fbtn x'; rm.innerHTML = G.ICON.close; rm.title = 'Tirar da sala'; rm.onclick = function () { var sl = LOB.slots[i]; if (sl.k === 'human') G.Net.kick(sl.gid, 'O anfitrião tirou você da sala.'); LOB.slots[i] = { k: 'open' }; syncLobby(); }; row.appendChild(rm); }
       }
       box.appendChild(row);
@@ -212,7 +212,7 @@
     if (!away.length) { netWait(''); last = performance.now(); return; }
     var names = away.map(function (g) { return A.NG.names[A.NG.gids[g]] || 'Seu amigo'; }).join(', ');
     netWait(names + (away.length > 1 ? ' desconectaram' : ' desconectou') + '. A partida está pausada esperando voltar…', 120, function () {
-      away.forEach(function (g) { var P = A.S && A.S.players[A.NG.gids[g]]; if (P && !P.ai) { P.ai = { level: 'normal' }; P.tookOver = true; } });
+      away.forEach(function (g) { var P = A.S && A.S.players[A.NG.gids[g]]; if (P && !P.ai) { P.ai = { level: 'dificil' }; P.tookOver = true; } });
       A.NG.away = {}; toast(names + ' não voltou: o computador assumiu o lugar.'); last = performance.now();
     });
   }
@@ -876,6 +876,7 @@
   $('mute').onclick = function () { G.Snd.on = !G.Snd.on; $('mute').innerHTML = G.Snd.on ? G.ICON.sound : G.ICON.mute; store('frubra_mute', G.Snd.on ? '0' : '1'); G.Snd.ambient(G.Snd.on && !!A.S); if (!G.Snd.on && window.speechSynthesis) speechSynthesis.cancel(); };
   if (store('frubra_mute') === '1') { G.Snd.on = false; }
   $('mute').innerHTML = G.Snd.on ? G.ICON.sound : G.ICON.mute;
+  document.querySelectorAll('.micb').forEach(function (b) { b.onclick = function () { G.Talk.toggle(); }; }); G.Talk.paint();
   document.addEventListener('visibilitychange', function () { if (document.hidden && A.mode === 'solo' && A.S && !A.ended) { A.paused = true; $('pauseInfo').textContent = 'O jogo está pausado.'; panel('pPause', 1); } });
 
   // ================= instalar como app (atalho na tela do celular) =================

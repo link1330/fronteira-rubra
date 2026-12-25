@@ -544,7 +544,7 @@ G.step = function (S) {
     }
   }
   // novas fendas de éter
-  if (S.time - S.lastVent > G.VENT_EVERY && S.map.vents.length < G.MAX_VENTS) {
+  if (S.time - S.lastVent > G.VENT_EVERY && S.map.vents.length < (S.players.length > 2 ? G.MAX_VENTS4 : G.MAX_VENTS)) {
     S.lastVent = S.time;
     var N = S.map.N, r = S.map.r;
     var nv = G.addVentPair(S.map, 4 + Math.floor(r() * (N - 8)), 4 + Math.floor(r() * (N / 2)));
@@ -720,11 +720,15 @@ G.followPath = function (S, e, dt) {
 G.moveToward = function (S, e, x, y, dt) {
   var T = G.TYPES[e.t], dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy);
   if (d < 0.5) return;
-  var sp = T.speed * dt;
-  var want = Math.atan2(dy, dx), da = want - e.ang;
+  var sp = T.speed * dt, ux = dx / d, uy = dy / d;
+  // veículos e robôs desviam do que está na frente; soldados do mesmo time saem da frente
+  if (!T.air && T.size >= 16 && sepGrid) {
+    var av = G.avoid(S, e, T, ux, uy, dt); ux = av[0]; uy = av[1]; sp *= av[2];
+  }
+  var want = Math.atan2(uy, ux), da = want - e.ang;
   while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
   e.ang += Math.max(-0.35, Math.min(0.35, da));
-  var nx = e.x + dx / d * Math.min(sp, d), ny = e.y + dy / d * Math.min(sp, d);
+  var nx = e.x + ux * Math.min(sp, d), ny = e.y + uy * Math.min(sp, d);
   if (!T.air) {
     var Tl = G.TILE, tm = S.team[e.o], M = S.map;
     // olha um pouco à frente: muralha inimiga no caminho vira alvo
@@ -738,9 +742,44 @@ G.moveToward = function (S, e, x, y, dt) {
   e.x = nx; e.y = ny;
 };
 
-// afasta unidades sobrepostas
+// desvio local: olha à frente, contorna obstáculos e pede passagem para soldados aliados
+var sepGrid = null;
+G.avoid = function (S, e, T, ux, uy, dt) {
+  var L = T.size + 34, cell = 40, gx = (e.x / cell) | 0, gy = (e.y / cell) | 0, sx = 0, sy = 0, slow = 1, M = S.map, tm = S.team[e.o];
+  var px = -uy, py = ux; // perpendicular (esquerda)
+  for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+    var list = sepGrid[(gx + ox) + ',' + (gy + oy)]; if (!list) continue;
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i]; if (b === e || b.hp <= 0) continue;
+      var TB = G.TYPES[b.t]; if (TB.air) continue;
+      var friend = !G.foe(S, e.o, b.o); if (TB.wall && friend) continue;
+      var rx = b.x - e.x, ry = b.y - e.y, along = rx * ux + ry * uy; if (along <= 0 || along > L) continue;
+      var lat = rx * px + ry * py, clear = (T.size + TB.size) * 0.5 + 4; if (Math.abs(lat) >= clear) continue;
+      var w = 1 - along / L, side = lat >= 0 ? -1 : 1; // desvia para o lado oposto ao obstáculo
+      if (friend && !TB.building && TB.size < T.size - 2) {
+        // soldado aliado na frente: ele dá passo para o lado, abrindo caminho
+        var step = Math.min(TB.speed * 1.2 * dt, clear - Math.abs(lat)), bs = -side;
+        var nx = b.x + px * bs * step, ny = b.y + py * bs * step;
+        if (G.isFree(M, Math.floor(nx / G.TILE), Math.floor(ny / G.TILE), S.team[b.o])) { b.x = nx; b.y = ny; }
+        sx += px * side * w * 0.35; sy += py * side * w * 0.35;
+        if (along < clear) slow = Math.min(slow, 0.6);
+      } else {
+        sx += px * side * w * 1.6; sy += py * side * w * 1.6;
+        if (along < clear + 4) slow = Math.min(slow, friend ? 0.35 : 0.6);
+      }
+    }
+  }
+  if (!sx && !sy) return [ux, uy, 1];
+  var vx = ux + sx, vy = uy + sy, vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+  // não vira para dentro de um bloco do mapa
+  var tx = Math.floor((e.x + vx * (T.size * 0.5 + 8)) / G.TILE), ty = Math.floor((e.y + vy * (T.size * 0.5 + 8)) / G.TILE);
+  if (!G.isFree(M, tx, ty, tm)) return [ux, uy, slow];
+  return [vx, vy, slow];
+};
+
+// afasta unidades sobrepostas (o menor é empurrado mais: soldados abrem espaço para os blindados)
 G.separate = function (S) {
-  var ents = S.ents, cell = 40, grid = {};
+  var ents = S.ents, cell = 40, grid = {}; sepGrid = grid;
   for (var i = 0; i < ents.length; i++) {
     var e = ents[i]; if (e.hp <= 0) continue;
     var k = ((e.x / cell) | 0) + ',' + ((e.y / cell) | 0);
@@ -760,7 +799,7 @@ G.separate = function (S) {
         var min = (TA.size + TB.size) * 0.5 + 2, dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
         if (d >= min) continue;
         if (d < 0.01) { dx = (a.id % 7) - 3 + 0.5; dy = (a.id % 5) - 2 + 0.5; d = Math.hypot(dx, dy); }
-        var push = (min - d) * (TB.building ? 1 : 0.5);
+        var push = (min - d) * (TB.building ? 1 : TB.size / (TA.size + TB.size));
         var nx = a.x + dx / d * push, ny = a.y + dy / d * push;
         if (TA.air || G.isFree(S.map, Math.floor(nx / G.TILE), Math.floor(ny / G.TILE), S.team[a.o])) { a.x = nx; a.y = ny; }
       }

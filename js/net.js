@@ -24,7 +24,7 @@ G.Net = {
   host: function (h) {
     var self = this; self.role = 'host'; self.code = self.code || self.newCode(); self.h = h; self.everOpen = false;
     self.conns = {}; self.seen = self.seen || {};
-    self.peer = new Peer(self.PREFIX + self.code, { config: self.ICE, debug: 0 });
+    self.peer = new Peer(self.PREFIX + self.code, { config: self.ICE, debug: 0 }); G.Talk.attach(self.peer);
     self.peer.on('open', function () { self.everOpen = true; h.status('waiting'); });
     self.peer.on('connection', function (c) { self.bindHost(c); });
     self.peer.on('error', function (err) {
@@ -80,7 +80,7 @@ G.Net = {
   join: function (code, h, name) {
     var self = this; self.role = 'guest'; self.code = code; self.h = h; self.everOpen = false; self.giveUp = 0; self.name = name || '';
     try { sessionStorage.setItem('fr-room', code); } catch (e) { }
-    self.peer = new Peer({ config: self.ICE, debug: 0 });
+    self.peer = new Peer({ config: self.ICE, debug: 0 }); G.Talk.attach(self.peer);
     self.peer.on('open', function () { h.status('connecting'); self.dial(); });
     self.peer.on('disconnected', function () { self.retryPeer(); });
     self.peer.on('error', function (err) {
@@ -120,7 +120,7 @@ G.Net = {
       try { c.send({ k: 'hello', gid: self.gid(), name: self.name }); } catch (e) { }
       self.h.open(again);
     });
-    c.on('data', function (d) { if (self.conn !== c) return; self.lastRx = Date.now(); if (d && d.k === 'hb') return; self.h.msg(d); });
+    c.on('data', function (d) { if (self.conn !== c) return; self.lastRx = Date.now(); if (d && d.k === 'hb') return; if (d && d.k === 'vp') { G.Talk.setPeers(d.ids); G.Talk.paint(); return; } self.h.msg(d); });
     c.on('close', function () { self.lost(c); });
     c.on('error', function () { self.lost(c); });
   },
@@ -140,6 +140,7 @@ G.Net = {
       var now = Date.now();
       if (self.role === 'host') {
         for (var g in self.conns) { var r = self.conns[g]; if (!r.c.open) continue; try { r.c.send({ k: 'hb' }); } catch (e) { } if (now - r.lastRx > 12000) self.lostHost(r.c); }
+        G.Talk.share(); G.Talk.paint();
         return;
       }
       var c = self.conn; if (!c || !c.open) return;
@@ -173,7 +174,7 @@ G.Net = {
     for (var g in (this.conns || {})) { try { this.conns[g].c._dead = 1; this.conns[g].c.close(); } catch (e) { } }
     this.conns = {}; this.seen = {};
     try { if (this.peer) this.peer.destroy(); } catch (e) { }
-    this.peer = null; this.role = null; this.code = null; this.lastRx = 0;
+    this.peer = null; this.role = null; this.code = null; this.lastRx = 0; G.Talk.stop();
     try { sessionStorage.removeItem('fr-room'); } catch (e) { }
   },
 

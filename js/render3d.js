@@ -282,7 +282,7 @@ G.whenThree = function (cb) {
     N = S.map.N;
     fogData = new Uint8Array(N * N * 4);
     fogTex = new T3.DataTexture(fogData, N, N, T3.RGBAFormat); fogTex.magFilter = T3.LinearFilter; fogTex.minFilter = T3.LinearFilter; fogTex.needsUpdate = true;
-    R.motes = null; objs.clear(); fxObjs = []; ventObjs.clear(); pingObjs = []; relicObjs.clear(); ghostObj = null; ghostTiles = [];
+    R.motes = null; R.tm = {}; objs.clear(); fxObjs = []; ventObjs.clear(); pingObjs = []; relicObjs.clear(); ghostObj = null; ghostTiles = [];
     if (terrain) terrain.geometry.dispose();
     buildTerrain(S.map);
     R.ready = true;
@@ -355,13 +355,24 @@ G.whenThree = function (cb) {
   view.corners = function () { return [G.screenToWorld(0, 0), G.screenToWorld(R.W, 0), G.screenToWorld(R.W, R.H), G.screenToWorld(0, R.H)]; };
 
   // ---------------- unidades ----------------
+  // jogadores da mesma facção: o primeiro fica com as cores originais, os outros ganham a cor do jogador na armadura e nas luzes
+  function teamMats(S, o) {
+    var f = S.players[o].f, first = -1;
+    for (var i = 0; i < S.players.length; i++) if (S.players[i].f === f) { first = i; break; }
+    if (first === o) return null;
+    if (R.tm[o]) return R.tm[o];
+    var c = new T3.Color(G.PCOLORS[o % G.PCOLORS.length]), alien = G.FACTIONS[f].kind === 'alien';
+    var body = (alien ? mats.flesh : mats.body).clone(); body.color = new T3.Color(1, 1, 1).lerp(c, alien ? 0.7 : 0.55); body._shared = true;
+    var glow = new T3.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.5), toneMapped: false }); glow._shared = true;
+    return (R.tm[o] = { body: body, glow: glow });
+  }
   function makeObj(e, S) {
     var T = G.TYPES[e.t], md = models[e.t], f = G.FACTIONS[S.players[e.o].f];
-    var g = new T3.Group(), alien = f.kind === 'alien';
-    var bodyMat = alien ? mats.flesh : mats.body;
+    var g = new T3.Group(), alien = f.kind === 'alien', tm = teamMats(S, e.o);
+    var bodyMat = tm ? tm.body : alien ? mats.flesh : mats.body, glowMat = tm ? tm.glow : mats.glow;
     function meshes(geo, parent) {
       if (geo.body) { var b = new T3.Mesh(geo.body, bodyMat); b.castShadow = true; parent.add(b); }
-      if (geo.glow) { var gl = new T3.Mesh(geo.glow, mats.glow); parent.add(gl); }
+      if (geo.glow) { var gl = new T3.Mesh(geo.glow, glowMat); parent.add(gl); }
     }
     var inner = new T3.Group(); g.add(inner);
     meshes(md.main, inner);

@@ -1,6 +1,6 @@
 // Service worker: deixa o jogo instalável como app e abre mais rápido.
 // Sempre tenta a rede primeiro (para receber atualizações) e usa a cópia guardada só sem internet.
-var CACHE = 'fronteira-rubra-v2';
+var CACHE = 'fronteira-rubra-v3';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));

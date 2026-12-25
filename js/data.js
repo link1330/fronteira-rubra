@@ -5,7 +5,7 @@ G.TILE = 32;
 G.MAP = 64;            // mapa 64x64 tiles
 G.TICK = 0.05;         // simulação a 20 ticks/s
 G.DAY = 240;           // ciclo dia/noite em segundos
-G.POP = 50;            // limite máximo de unidades por jogador
+G.POP = 100;           // limite máximo de unidades por jogador
 G.POP_BASE = 10;       // unidades sustentadas só pelo QG
 G.CAP_BASE = 1000;     // energia que o QG armazena
 
@@ -78,18 +78,18 @@ G.TYPES = {
                desc: 'Crista de carapaça que bloqueia os inimigos e se regenera. Suas criaturas atravessam. Toque no início e no fim da linha.',
                hp: 380, range: 0, dmg: 0, rof: 1, vision: 70, size: 30 },
   nyx_rast:  { f: 'nyx', role: 'inf',   name: 'Caçador',        desc: 'Guerreiro humanoide ágil. Dispara espinhos de plasma contra ar e terra.',
-               cost: 55,  build: 3, hp: 70,  speed: 66, range: 125, dmg: 10,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
-  nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Gigante humanoide couraçado. Curto alcance e dano brutal com as garras.',
-               cost: 190, build: 7, hp: 310, speed: 37, range: 110, dmg: 38, rof: 1.3, vision: 200, air: false, hitAir: false, hitGround: true, size: 22 },
+               cost: 55,  build: 3, hp: 84,  speed: 68, range: 135, dmg: 11,  rof: 0.6, vision: 200, air: false, hitAir: true,  hitGround: true, size: 13 },
+  nyx_behe:  { f: 'nyx', role: 'heavy', name: 'Behemoth',       desc: 'Tanque vivo: casco blindado sobre seis patas com canhão de plasma nas costas. Dano brutal.',
+               cost: 190, build: 7, hp: 380, speed: 42, range: 130, dmg: 40, rof: 1.3, vision: 200, air: false, hitAir: false, hitGround: true, size: 22 },
   nyx_esp:   { f: 'nyx', role: 'scout', name: 'Esporo Alado',   desc: 'Batedor voador com ferrão leve. Marca alvos para a artilharia.',
-               cost: 90,  build: 4, hp: 60,  speed: 122, range: 90, dmg: 4, rof: 0.8, vision: 300, air: true, hitAir: false, hitGround: true, size: 14 },
+               cost: 90,  build: 4, hp: 72,  speed: 122, range: 90, dmg: 4, rof: 0.8, vision: 300, air: true, hitAir: false, hitGround: true, size: 14 },
   nyx_cusp:  { f: 'nyx', role: 'arty',  name: 'Cuspidor',       desc: 'Humanoide que lança bolsas de ácido a longa distância. Dano em área.',
-               cost: 190, build: 8, hp: 100, speed: 38, range: 280, spot: 420, minRange: 80, dmg: 40, splash: 62, rof: 3.0, shell: true,
+               cost: 190, build: 8, hp: 118, speed: 38, range: 280, spot: 420, minRange: 80, dmg: 40, splash: 62, rof: 3.0, shell: true,
                vision: 190, air: false, hitAir: false, hitGround: true, size: 18 },
   nyx_cara:  { f: 'nyx', role: 'mech',  name: 'Carapaça',       desc: 'Besouro de casco duro que cospe ácido de perto.',
-               cost: 105, build: 5, hp: 175, speed: 50, range: 120, dmg: 15, rof: 0.9, vision: 190, air: false, hitAir: false, hitGround: true, size: 17 },
+               cost: 105, build: 5, hp: 205, speed: 50, range: 125, dmg: 16, rof: 0.9, vision: 190, air: false, hitAir: false, hitGround: true, size: 17 },
   nyx_med:   { f: 'nyx', role: 'medic', name: 'Simbionte',      desc: 'Água-viva flutuante que regenera as criaturas aliadas por perto. Desarmada.',
-               cost: 85,  build: 4, hp: 75,  speed: 64, range: 0, dmg: 0, rof: 1, heal: 8, healRange: 85, vision: 210, air: false, hitAir: false, hitGround: false, size: 13 },
+               cost: 85,  build: 4, hp: 88,  speed: 64, range: 0, dmg: 0, rof: 1, heal: 8, healRange: 85, vision: 210, air: false, hitAir: false, hitGround: false, size: 13 },
   nyx_mina:  { f: 'nyx', role: 'mine',  name: 'Bolsa Ácida',    desc: 'Larva que se enterra e estoura em ácido quando um inimigo se aproxima.',
                cost: 70,  build: 3, hp: 50,  speed: 54, range: 0, dmg: 0, rof: 1, vision: 120, air: false, hitAir: false, hitGround: false, size: 11, deploy: 'nyx_mineB' },
   nyx_sif:   { f: 'nyx', role: 'ext',   name: 'Sifão',          desc: 'Enraíza-se numa fenda de éter para gerar biomassa.',
@@ -109,7 +109,7 @@ G.TYPES = {
   nyx_extB:  { f: 'nyx', role: 'extB',  name: 'Sifão enraizado', building: true, income: 6,
                hp: 300, range: 0, dmg: 0, rof: 1, vision: 150, size: 16 },
   nyx_towerB:{ f: 'nyx', role: 'towerB',name: 'Torre Espinheira', building: true,
-               hp: 400, range: 215, dmg: 20, rof: 0.9, vision: 250, hitAir: true, hitGround: true, size: 15 }
+               hp: 440, range: 220, dmg: 20, rof: 0.9, vision: 250, hitAir: true, hitGround: true, size: 15 }
 };
 
 G.TYPE_KEYS = Object.keys(G.TYPES);
@@ -132,8 +132,9 @@ G.MOD_NAMES = { hq: 'QG', barr: 'Quartel', fact: 'Fábrica' };
 
 G.START_CREDITS = 700;
 G.BASE_INCOME = 3;      // energia/s do QG
-G.VENT_EVERY = 75;      // segundos entre novas erupções de éter
-G.MAX_VENTS = 22;
+G.VENT_EVERY = 150;     // segundos entre novas erupções de éter
+G.MAX_VENTS = 14;       // 2 jogadores (com 3 ou 4: G.MAX_VENTS4)
+G.MAX_VENTS4 = 22;
 G.MAX_PLAYERS = 4;
 // cor de cada jogador (anel no chão, minimapa)
 G.PCOLORS = ['#4fd6ff', '#ff6ad5', '#8dff5a', '#ffd23f'];
@@ -157,7 +158,8 @@ G.MISSIONS = [
 G.AI_LEVELS = {
   facil:   { income: 0.7, wave: 10, waveGrow: 2, think: 1.5, strike: false },
   normal:  { income: 1.0, wave: 8,  waveGrow: 3, think: 1.0, strike: true },
-  dificil: { income: 1.4, wave: 7,  waveGrow: 4, think: 0.6, strike: true },
+  dificil: { income: 1.55, wave: 8, waveGrow: 4, think: 0.5, strike: true },
+  brutal:  { income: 1.9, wave: 9,  waveGrow: 5, think: 0.35, strike: true },
   ondas:   { income: 1.2, wave: 6,  waveGrow: 3, think: 1.0, strike: true, wavesOnly: true }
 };
 
